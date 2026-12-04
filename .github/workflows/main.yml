@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Q-A-Studio APK
 
 on:
   push:
@@ -28,10 +28,206 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build Debug APK
+      - name: Bootstrap Gradle & Android Project if missing
         run: |
+          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
+            cat <<'EOF' > settings.gradle
+          pluginManagement {
+            repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
+            }
+          }
+          dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
+          rootProject.name = "Q-A-Studio"
+          include ':app'
+          EOF
+          fi
+
+          if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
+            cat <<'EOF' > build.gradle
+          plugins {
+            id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+          fi
+
+          if [ ! -d "app" ]; then
+            mkdir -p app/src/main/java/com/yeombros/qastudio
+            mkdir -p app/src/main/res/values
+            mkdir -p app/src/main/assets
+
+            cat <<'EOF' > app/build.gradle
+          plugins {
+            id 'com.android.application'
+          }
+
+          android {
+            namespace 'com.yeombros.qastudio'
+            compileSdk 35
+
+            defaultConfig {
+              applicationId "com.yeombros.qastudio"
+              minSdk 24
+              targetSdk 35
+              versionCode 1
+              versionName "1.0.0"
+            }
+
+            buildTypes {
+              release {
+                minifyEnabled false
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+              }
+              debug {
+                minifyEnabled false
+              }
+            }
+
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
+          }
+
+          dependencies {
+            implementation 'androidx.appcompat:appcompat:1.7.0'
+          }
+          EOF
+
+            cat <<'EOF' > app/proguard-rules.pro
+          # Add project-specific ProGuard rules here.
+          EOF
+
+            cat <<'EOF' > app/src/main/res/values/strings.xml
+          <resources>
+            <string name="app_name">Q-A-Studio</string>
+          </resources>
+          EOF
+
+            cat <<'EOF' > app/src/main/res/values/themes.xml
+          <resources>
+            <style name="Theme.QAStudio" parent="Theme.AppCompat.Light.NoActionBar" />
+          </resources>
+          EOF
+
+            cat <<'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+            <uses-permission android:name="android.permission.INTERNET" />
+
+            <application
+              android:label="@string/app_name"
+              android:theme="@style/Theme.QAStudio"
+              android:usesCleartextTraffic="true">
+              <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+            cat <<'EOF' > app/src/main/java/com/yeombros/qastudio/MainActivity.java
+          package com.yeombros.qastudio;
+
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+            private WebView webView;
+
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              webView = new WebView(this);
+              setContentView(webView);
+
+              WebSettings settings = webView.getSettings();
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+              settings.setAllowFileAccess(true);
+              settings.setMediaPlaybackRequiresUserGesture(false);
+
+              webView.setWebViewClient(new WebViewClient());
+              webView.loadUrl("file:///android_asset/index.html");
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (webView != null && webView.canGoBack()) {
+                webView.goBack();
+              } else {
+                super.onBackPressed();
+              }
+            }
+          }
+          EOF
+
+            cat <<'EOF' > app/src/main/assets/index.html
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>Q-A-Studio — YEOM BROS</title>
+            <style>
+              body {
+                margin: 0;
+                font-family: sans-serif;
+                background: #0f172a;
+                color: #f8fafc;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 100vh;
+                text-align: center;
+                padding: 20px;
+              }
+              .card {
+                max-width: 480px;
+                background: #1e293b;
+                padding: 24px;
+                border-radius: 16px;
+                border: 1px solid #334155;
+              }
+              h1 { margin-top: 0; font-size: 1.4rem; }
+              p { color: #cbd5e1; line-height: 1.5; }
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <h1>Q-A-Studio</h1>
+              <p>Replace <code>app/src/main/assets/index.html</code> (or commit your own Android project) to load your full Q&amp;A interface.</p>
+            </div>
+          </body>
+          </html>
+          EOF
+          fi
+
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.9 --distribution-type bin --no-daemon
+          fi
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
