@@ -1,237 +1,3458 @@
-name: Build Q-A-Studio APK
+<!DOCTYPE html>
+<html lang="km"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>Q&amp;A Video Maker — YEOM BROS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Kantumruy+Pro:wght@400;600;700;800&family=Noto+Sans+Khmer:wght@400;600;700;800&display=swap');
 
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+    :root {
+      --bg-primary: #0b0f19;
+      --bg-card: #131a2a;
+      --bg-input: #0a0e17;
+      --border-subtle: #243049;
+      --accent-gold: #f59e0b;
+      --accent-emerald: #10b981;
+      --accent-blue: #3b82f6;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+    * {
+      box-sizing: border-box;
+      font-family: 'Kantumruy Pro', 'Noto Sans Khmer', 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      min-height: 100dvh;
+      background-color: var(--bg-primary);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+    input, textarea, select {
+      font-size: 16px !important;
+    }
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+    .touch-btn {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+      user-select: none;
+      cursor: pointer;
+    }
 
-      - name: Install Android SDK 35 & Build Tools
-        run: |
-          set -e
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+    .touch-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
 
-      - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+    .touch-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
 
-      - name: Prepare Android project & Gradle wrapper
-        run: |
-          set -e
-          echo "Checking repository files..."
-          ls -la
+    .android-save-btn {
+      min-height: 54px;
+    }
 
-          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
-            cat <<'EOF' > settings.gradle
-          pluginManagement {
-            repositories {
-              google()
-              mavenCentral()
-              gradlePluginPortal()
-            }
-          }
-          dependencyResolutionManagement {
-            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-            repositories {
-              google()
-              mavenCentral()
-            }
-          }
-          rootProject.name = "Q-A-Studio"
-          include ':app'
-          EOF
-          fi
+    .canvas-stage {
+      width: 100%;
+      background: #050810;
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
 
-          if [ ! -f "build.gradle" ] && [ ! -f "build.gradle.kts" ]; then
-            cat <<'EOF' > build.gradle
-          plugins {
-            id 'com.android.application' version '8.7.3' apply false
-          }
-          EOF
-          fi
+    #previewCanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 420px;
+      width: auto;
+      height: auto;
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8);
+    }
 
-          if [ ! -d "app" ]; then
-            mkdir -p app/src/main/java/com/yeombros/qastudio
-            mkdir -p app/src/main/res/values
-            mkdir -p app/src/main/assets
+    #previewCanvas.wide-canvas {
+      width: 100%;
+      max-height: 250px;
+    }
 
-            cat <<'EOF' > app/build.gradle
-          plugins {
-            id 'com.android.application'
-          }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090c14;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
 
-          android {
-            namespace 'com.yeombros.qastudio'
-            compileSdk 35
+  <!-- Sticky Brand Header -->
+  <header class="sticky top-0 z-40 bg-[#131a2a]/95 backdrop-blur-md border-b border-slate-800 px-3 py-2.5 shadow-lg">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center font-extrabold text-slate-950 text-sm shrink-0 shadow">
+          Q&amp;A
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold text-white truncate">Q&amp;A Video Maker — YEOM BROS</h1>
+          <p class="text-[11px] font-semibold text-amber-400 truncate">បង្កើតវីដេអូសំណួរចម្លើយ AI • MP4 គ្រប់ទំហំ</p>
+        </div>
+      </div>
 
-            defaultConfig {
-              applicationId "com.yeombros.qastudio"
-              minSdk 24
-              targetSdk 35
-              versionCode 1
-              versionName "1.0.0"
-            }
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="headerActiveKeyBadge" type="button" title="គ្មាន Key" class="touch-btn px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/45 text-amber-300 text-xs font-bold">⚠️ គ្មាន Key</button>
+        <button id="openSettingsBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs sm:text-sm font-bold">
+          ⚙️ កំណត់
+        </button>
+      </div>
+    </div>
+  </header>
 
-            buildTypes {
-              release {
-                minifyEnabled false
-                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-              }
-              debug {
-                minifyEnabled false
-              }
-            }
+  <!-- Inline Error / Diagnostic Banner -->
+  <div id="errorBanner" class="hidden bg-red-950/90 border-b border-red-700/70 px-3 py-2.5 text-red-200 text-xs">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+      <span id="errorBannerMsg" class="font-semibold">⚠️ មានបញ្ហាបច្ចេកទេស</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="toggleErrorDetailsBtn" type="button" class="px-2.5 py-1 rounded-lg bg-red-900 border border-red-700 text-[11px] font-bold">ព័ត៌មានលម្អិត</button>
+        <button id="closeErrorBannerBtn" type="button" class="px-2.5 py-1 rounded-lg bg-red-900 border border-red-700 text-[11px] font-bold">✕</button>
+      </div>
+    </div>
+    <pre id="errorDetailsPre" class="hidden max-w-5xl mx-auto mt-2 p-2.5 rounded-lg bg-slate-950 border border-red-800/60 text-[11px] whitespace-pre-wrap break-words overflow-y-auto max-h-28"></pre>
+  </div>
 
-            compileOptions {
-              sourceCompatibility JavaVersion.VERSION_17
-              targetCompatibility JavaVersion.VERSION_17
-            }
-          }
+  <!-- Settings & Multi-Key Gemini API Manager Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm p-3 overflow-y-auto">
+    <div class="max-w-lg mx-auto my-4 bg-[#131a2a] border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3.5 bg-slate-800/80 border-b border-slate-700">
+        <h2 class="text-base font-extrabold text-amber-400">⚙️ ការកំណត់ API Key &amp; សំឡេង TTS</h2>
+        <button id="closeSettingsBtn" type="button" class="touch-btn w-10 h-10 rounded-xl bg-slate-700 text-white font-bold">✕</button>
+      </div>
 
-          dependencies {
-            implementation 'androidx.appcompat:appcompat:1.7.0'
-          }
-          EOF
+      <div class="p-4 space-y-4">
+        <!-- Multi-Key Gemini API Manager -->
+        <div class="bg-[#0a0e17] border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label for="newApiKeyInput" class="text-xs font-extrabold text-amber-300">🔑 គ្រប់គ្រង Gemini API Key (Auto Failover)</label>
+            <span id="keysCountBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">0 Keys</span>
+          </div>
 
-            cat <<'EOF' > app/proguard-rules.pro
-          # ProGuard rules
-          EOF
+          <div class="space-y-2">
+            <textarea id="newApiKeyInput" rows="2" placeholder="បិទភ្ជាប់ AIzaSy... នៅទីនេះ (អាច Paste មួយ ឬច្រើន Key បំបែកដោយបន្ទាត់ថ្មី)" class="w-full rounded-xl bg-[#131a2a] border border-slate-700 p-2.5 text-white focus:border-amber-400 outline-none"></textarea>
+            <button id="addApiKeyBtn" type="button" class="touch-btn w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm py-2.5">
+              ➕ បន្ថែម Key
+            </button>
+          </div>
 
-            cat <<'EOF' > app/src/main/res/values/strings.xml
-          <resources>
-            <string name="app_name">Q-A-Studio</string>
-          </resources>
-          EOF
+          <div id="apiKeyListContainer" class="space-y-2 max-h-52 overflow-y-auto pr-0.5"></div>
+        </div>
 
-            cat <<'EOF' > app/src/main/res/values/themes.xml
-          <resources>
-            <style name="Theme.QAStudio" parent="Theme.AppCompat.Light.NoActionBar" />
-          </resources>
-          EOF
+        <!-- Gemini Model Selection for Auto Q&A and TTS -->
+        <div class="bg-[#0a0e17] border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-amber-300">🤖 ជ្រើសរើស Gemini Model (Auto Q&amp;A &amp; TTS)</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">Model Failover</span>
+          </div>
 
-            cat <<'EOF' > app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-            <uses-permission android:name="android.permission.INTERNET" />
-
-            <application
-              android:label="@string/app_name"
-              android:theme="@style/Theme.QAStudio"
-              android:usesCleartextTraffic="true">
-              <activity
-                android:name=".MainActivity"
-                android:exported="true"
-                android:configChanges="orientation|screenSize|keyboardHidden">
-                <intent-filter>
-                  <action android:name="android.intent.action.MAIN" />
-                  <category android:name="android.intent.category.LAUNCHER" />
-                </intent-filter>
-              </activity>
-            </application>
-          </manifest>
-          EOF
-
-            cat <<'EOF' > app/src/main/java/com/yeombros/qastudio/MainActivity.java
-          package com.yeombros.qastudio;
-
-          import android.os.Bundle;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
-          import androidx.appcompat.app.AppCompatActivity;
-
-          public class MainActivity extends AppCompatActivity {
-            private WebView webView;
-
-            @Override
-            protected void onCreate(Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              webView = new WebView(this);
-              setContentView(webView);
-
-              WebSettings settings = webView.getSettings();
-              settings.setJavaScriptEnabled(true);
-              settings.setDomStorageEnabled(true);
-              settings.setAllowFileAccess(true);
-              settings.setMediaPlaybackRequiresUserGesture(false);
-
-              webView.setWebViewClient(new WebViewClient());
-              webView.loadUrl("file:///android_asset/index.html");
-            }
-
-            @Override
-            public void onBackPressed() {
-              if (webView != null && webView.canGoBack()) {
-                webView.goBack();
-              } else {
-                super.onBackPressed();
-              }
-            }
-          }
-          EOF
-          fi
-
-          mkdir -p app/src/main/assets
-          if [ -f "index.html" ]; then
-            cp index.html app/src/main/assets/index.html
-          elif [ -f "qa_video_maker.html" ]; then
-            cp qa_video_maker.html app/src/main/assets/index.html
-          elif [ ! -f "app/src/main/assets/index.html" ]; then
-            cat <<'EOF' > app/src/main/assets/index.html
-          <!DOCTYPE html>
-          <html lang="en">
-          <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>Q-A-Studio — YEOM BROS</title>
-            <style>
-              body { font-family: sans-serif; background: #111827; color: #f9fafb; padding: 24px; text-align: center; }
-              .box { max-width: 480px; margin: 40px auto; background: #1f2937; padding: 24px; border-radius: 14px; }
-            </style>
-          </head>
-          <body>
-            <div class="box">
-              <h2>Q-A-Studio</h2>
-              <p>Add <code>index.html</code> or <code>qa_video_maker.html</code> to the repository root to load it automatically inside the app.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <label for="qaModelSelect" class="text-xs font-bold text-slate-300">✨ Model បង្កើតសំណួរ (Auto Q&amp;A)</label>
+              <select id="qaModelSelect" class="w-full min-h-[44px] rounded-xl bg-[#131a2a] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+                <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Recommended)</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (Gemini 4)</option>
+                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (Legacy)</option>
+                <option value="gemini-2.5-flash">gemini-2.5-flash (Legacy)</option>
+              </select>
             </div>
-          </body>
-          </html>
-          EOF
-          fi
 
-          if [ ! -f "./gradlew" ] || [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            gradle wrapper --gradle-version 8.9 --distribution-type bin --no-daemon
-          fi
-          chmod +x ./gradlew
+            <div class="space-y-1.5">
+              <label for="ttsModelSelect" class="text-xs font-bold text-slate-300">🎙️ Model សំឡេង (Gemini TTS)</label>
+              <select id="ttsModelSelect" class="w-full min-h-[44px] rounded-xl bg-[#131a2a] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+                <option value="gemini-3.8-flash-tts" selected>gemini-3.8-flash-tts (Flagship TTS)</option>
+                <option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts (Fast TTS)</option>
+                <option value="gemini-2.5-flash-preview-tts">gemini-2.5-flash-preview-tts</option>
+                <option value="gemini-2.5-pro-preview-tts">gemini-2.5-pro-preview-tts</option>
+              </select>
+            </div>
+          </div>
 
-      - name: Build Debug APK
-        run: |
-          set -e
-          ./gradlew assembleDebug --stacktrace --no-daemon
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            បើ Model ដែលជ្រើសរើសបរាជ័យ ឬមិនគាំទ្រលើ Key ណាមួយ កម្មវិធីនឹងប្ដូរទៅ Model បន្ទាប់ក្នុងបញ្ជីដោយស្វ័យប្រវត្តិ។
+          </p>
+        </div>
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Q-A-Studio-APK
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+        <!-- Locked TTS Voice Roles (Q: Male TTS | A: Female TTS) -->
+        <div class="bg-[#0a0e17] border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-blue-300">🎙️ កំណត់សំឡេង TTS (ចាក់សោតួនាទី Q &amp; A)</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/40">Locked Roles</span>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="voiceEngineSelect" class="text-xs font-bold text-slate-300">ប្រព័ន្ធសំឡេងចម្បង (TTS Engine)</label>
+            <select id="voiceEngineSelect" class="w-full min-h-[44px] rounded-xl bg-[#131a2a] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+              <option value="gemini">✨ Gemini AI TTS (Fallback ➔ Edge TTS ➔ Browser TTS)</option>
+              <option value="edge">🔊 Edge TTS ➔ Browser TTS</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <label for="maleVoiceSelect" class="text-xs font-bold text-amber-300">👨 សំឡេងសួរ (Q &amp; ជម្រើស — Male)</label>
+              <select id="maleVoiceSelect" class="w-full min-h-[44px] rounded-xl bg-[#131a2a] border border-amber-500/40 px-3 text-white focus:border-amber-400 outline-none">
+                <option value="Puck" selected>Puck (ប្រុស • រស់រវើក)</option>
+                <option value="Charon">Charon (ប្រុស • ធ្ងន់ម៉ឺងម៉ាត់)</option>
+                <option value="Fenrir">Fenrir (ប្រុស • ខ្លាំងក្លា)</option>
+              </select>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="femaleVoiceSelect" class="text-xs font-bold text-emerald-300">👩 សំឡេងឆ្លើយ (A — Female)</label>
+              <select id="femaleVoiceSelect" class="w-full min-h-[44px] rounded-xl bg-[#131a2a] border border-emerald-500/40 px-3 text-white focus:border-emerald-400 outline-none">
+                <option value="Kore" selected>Kore (ស្រី • សុភាពរាបសារ)</option>
+                <option value="Aoede">Aoede (ស្រី • ពិរោះស្រទន់)</option>
+                <option value="Zephyr">Zephyr (ស្រី • ភ្លឺថ្លា)</option>
+              </select>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            📌 <strong>ច្បាប់បញ្ចេញសំឡេង៖</strong> សំណួរខ្មែរហៅជម្រើសជា <strong>អេ៖ ប៊ី៖ ស៊ី៖ ឌី៖</strong> (សំឡេងប្រុស) រីឯសំណួរ <strong>English</strong> ហៅជា <strong>Option A. B. C. D.</strong> ច្បាស់ៗ។ ចម្លើយត្រឹមត្រូវអានដោយ<strong>សំឡេងស្រី</strong>ជានិច្ច។
+          </p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="edgeUrlInput" class="text-xs font-bold text-slate-300">🌐 Edge TTS Server URL</label>
+          <input id="edgeUrlInput" type="text" value="https://voicedub-kwto.onrender.com" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="mainTitleInput" class="text-xs font-bold text-slate-300">🏷️ ចំណងជើងកណ្ដាលខាងលើ</label>
+            <input id="mainTitleInput" type="text" value="សំណួរ" placeholder="សំណួរ" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="watermarkInput" class="text-xs font-bold text-slate-300">💧 អក្សរ Watermark</label>
+            <input id="watermarkInput" type="text" value="YEOM BROS" placeholder="YEOM BROS" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="themePresetSelect" class="text-xs font-bold text-slate-300">🎨 ពណ៌ផ្ទៃវីដេអូ</label>
+          <select id="themePresetSelect" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+            <option value="midnightNavy">🌌 Midnight Navy</option>
+            <option value="emeraldDark">🌿 Emerald Dark</option>
+            <option value="royalIndigo">👑 Royal Indigo</option>
+            <option value="crimsonNoir">🔥 Crimson Noir</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="saveSettingsBtn" type="button" class="touch-btn w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm py-3 shadow-lg">
+            💾 រក្សាទុកការកំណត់
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-4 space-y-4">
+
+    <!-- 3-Step Workflow Overview Strip -->
+    <div class="grid grid-cols-3 gap-2 bg-[#131a2a] border border-slate-800 rounded-2xl p-2 text-center shadow">
+      <div class="rounded-xl bg-amber-500/15 border border-amber-500/40 py-1.5 px-2">
+        <span class="block text-[10px] font-extrabold text-amber-400">STEP 1</span>
+        <span class="block text-xs font-bold text-white truncate">Auto Q&amp;A &amp; កែសម្រួល</span>
+      </div>
+      <div class="rounded-xl bg-blue-500/15 border border-blue-500/40 py-1.5 px-2">
+        <span class="block text-[10px] font-extrabold text-blue-400">STEP 2</span>
+        <span class="block text-xs font-bold text-white truncate">ផ្ទាំងវីដេអូ &amp; សំឡេង TTS</span>
+      </div>
+      <div class="rounded-xl bg-emerald-500/15 border border-emerald-500/40 py-1.5 px-2">
+        <span class="block text-[10px] font-extrabold text-emerald-400">STEP 3</span>
+        <span class="block text-xs font-bold text-white truncate">Make &amp; Save Video</span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left Column: STEP 1 — Auto Q&A Generator & Editable Q&A Cards -->
+      <div class="lg:col-span-7 space-y-4">
+
+        <!-- Step 1A: Topic Presets, Count Selector & Anti-Duplicate Auto Q&A -->
+        <section class="bg-[#131a2a] border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h2 class="text-sm sm:text-base font-extrabold text-amber-400 flex items-center gap-1.5">
+              <span>✨ STEP 1៖ បង្កើតសំណួរចម្លើយអូតូ (Auto Q&amp;A)</span>
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <span id="historyBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#0a0e17] text-slate-300 border border-slate-700">ប្រវត្តិ៖ 0</span>
+              <button id="clearHistoryBtn" type="button" class="touch-btn px-2.5 py-1 rounded-xl bg-red-950/60 hover:bg-red-900/70 border border-red-800/60 text-red-300 text-[11px] font-bold">
+                🗑️ សម្អាតប្រវត្តិសំណួរចាស់
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Topic Presets Dropdown -->
+            <div class="space-y-1">
+              <label for="topicPresetSelect" class="text-xs font-bold text-slate-300">📚 ជ្រើសរើសមុខវិជ្ជា (Topic Presets)</label>
+              <select id="topicPresetSelect" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+                <option value="ចំណេះដឹងទូទៅ" selected>📚 ចំណេះដឹងទូទៅ (General Knowledge)</option>
+                <option value="English">🇬🇧 English (Grammar, Vocab &amp; Idioms)</option>
+                <option value="គីមីវិទ្យា">🧪 គីមីវិទ្យា (Chemistry)</option>
+                <option value="រូបវិទ្យា">⚛️ រូបវិទ្យា (Physics)</option>
+                <option value="ជីវវិទ្យា">🧬 ជីវវិទ្យា (Biology)</option>
+                <option value="គណិតវិទ្យា">📐 គណិតវិទ្យា (Math)</option>
+                <option value="ប្រវត្តិវិទ្យា">🏛️ ប្រវត្តិវិទ្យា (History)</option>
+                <option value="ភូមិវិទ្យា">🌍 ភូមិវិទ្យា (Geography)</option>
+                <option value="បច្ចេកវិទ្យា IT">💻 បច្ចេកវិទ្យា IT (IT)</option>
+                <option value="សុខភាព">🩺 សុខភាព (Health)</option>
+              </select>
+            </div>
+
+            <!-- Custom Topic Input -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <label for="customTopicInput" class="text-xs font-bold text-slate-300">✍️ ប្រធានបទផ្ទាល់ខ្លួន</label>
+                <span id="topicLangHint" class="text-[11px] font-bold text-amber-400">🇰🇭 ភាសាខ្មែរសុទ្ធ ១០០%</span>
+              </div>
+              <input id="customTopicInput" type="text" value="ចំណេះដឹងទូទៅ" placeholder="វាយប្រធានបទ ឧ. គីមីវិទ្យា, English..." class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white focus:border-amber-400 outline-none">
+            </div>
+          </div>
+
+          <!-- Question Count Selector (3, 5, 8, 10) -->
+          <div class="space-y-1">
+            <label class="text-xs font-bold text-slate-300">🔢 ចំនួនសំណួរ (3, 5, 8, 10)</label>
+            <div class="grid grid-cols-4 gap-2">
+              <button type="button" data-count="3" class="count-btn touch-btn rounded-xl bg-amber-400 border border-amber-400 text-slate-950 font-extrabold text-sm">3 សំណួរ</button>
+              <button type="button" data-count="5" class="count-btn touch-btn rounded-xl bg-[#0a0e17] border border-slate-700 text-white font-bold text-sm">5 សំណួរ</button>
+              <button type="button" data-count="8" class="count-btn touch-btn rounded-xl bg-[#0a0e17] border border-slate-700 text-white font-bold text-sm">8 សំណួរ</button>
+              <button type="button" data-count="10" class="count-btn touch-btn rounded-xl bg-[#0a0e17] border border-slate-700 text-white font-bold text-sm">10 សំណួរ</button>
+            </div>
+          </div>
+
+          <button id="autoGenerateBtn" type="button" class="touch-btn w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm py-3 shadow-lg">
+            ✨ បង្កើតសំណួរអូតូ (Auto Q&amp;A)
+          </button>
+        </section>
+
+        <!-- Step 1B: Editable Q&A Cards List -->
+        <section class="bg-[#131a2a] border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="text-sm sm:text-base font-extrabold text-white">📝 បញ្ជីសំណួរចម្លើយទាំងអស់ (<span id="totalSlidesCountLabel" class="text-amber-400">2</span>)</h2>
+              <p class="text-[11px] text-slate-400">ចុចលើសំណួរណាមួយដើម្បីមើលលើផ្ទាំងវីដេអូ ឬកែសម្រួលអត្ថបទ</p>
+            </div>
+            <button id="addSlideBtn" type="button" class="touch-btn px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-300 text-xs font-extrabold">
+              ➕ បន្ថែមសំណួរថ្មី
+            </button>
+          </div>
+
+          <div id="qaCardsListContainer" class="space-y-3"></div>
+        </section>
+      </div>
+
+      <!-- Right Column: STEP 2 (Live Canvas & TTS) + STEP 3 (Make & Save Video) -->
+      <div class="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+
+        <!-- STEP 2: Live Video Canvas & Locked Male/Female TTS + Countdown Sound -->
+        <section class="bg-[#131a2a] border border-slate-800 rounded-2xl p-3.5 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-extrabold text-blue-300 flex items-center gap-1.5">📺 STEP 2៖ ផ្ទាំងវីដេអូផ្ទាល់ &amp; សំឡេង TTS</h2>
+            <span id="resolutionBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#0a0e17] text-amber-400 border border-slate-700">1080×1920</span>
+          </div>
+
+          <!-- 5 Platform Aspect Ratios Selector -->
+          <div id="ratioButtonsGroup" class="grid grid-cols-5 gap-1.5 bg-[#0a0e17] p-1.5 rounded-xl border border-slate-800" role="group" aria-label="ទំហំវីដេអូ">
+            <button type="button" data-ratio="9:16" class="ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] leading-tight">
+              <span>📱 9:16</span>
+              <span class="text-[9px] opacity-85">TikTok</span>
+            </button>
+            <button type="button" data-ratio="16:9" class="ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-slate-900 text-slate-300 font-bold text-[11px] leading-tight border border-slate-800">
+              <span>🖥️ 16:9</span>
+              <span class="text-[9px] opacity-75">YouTube</span>
+            </button>
+            <button type="button" data-ratio="1:1" class="ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-slate-900 text-slate-300 font-bold text-[11px] leading-tight border border-slate-800">
+              <span>⬜ 1:1</span>
+              <span class="text-[9px] opacity-75">Square</span>
+            </button>
+            <button type="button" data-ratio="4:5" class="ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-slate-900 text-slate-300 font-bold text-[11px] leading-tight border border-slate-800">
+              <span>📲 4:5</span>
+              <span class="text-[9px] opacity-75">Feed</span>
+            </button>
+            <button type="button" data-ratio="21:9" class="ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-slate-900 text-slate-300 font-bold text-[11px] leading-tight border border-slate-800">
+              <span>🎬 21:9</span>
+              <span class="text-[9px] opacity-75">Cinema</span>
+            </button>
+          </div>
+
+          <!-- Live Canvas Stage -->
+          <div class="canvas-stage">
+            <canvas id="previewCanvas" width="1080" height="1920"></canvas>
+          </div>
+
+          <!-- Audio & TTS Controls -->
+          <div class="space-y-2 pt-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-blue-300">🎙️ បង្កើតសំឡេង AI (Q ប្រុស • A ស្រី)</span>
+              <span id="allAudiosSummaryBadge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0a0e17] text-slate-300 border border-slate-700">0/2 សំណួររួចរាល់</span>
+            </div>
+
+            <button id="generateAllAudiosBtn" type="button" class="touch-btn w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-extrabold text-xs sm:text-sm px-3 py-3 shadow-lg shadow-blue-950/50 border border-blue-400/40">🔊 បង្កើតសំឡេងគ្រប់ Q&amp;A ទាំងអស់ (Generate All Audios)</button>
+
+            <!-- Audio Synthesis Progress Bar -->
+            <div id="audioGenProgressBox" class="bg-[#0a0e17] border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span id="audioStatusText" class="text-slate-300 font-medium truncate">រួចរាល់ — សំឡេង Q (ប្រុស) និង A (ស្រី)</span>
+                <span id="audioProgressPercent" class="text-blue-400 font-extrabold shrink-0 ml-2">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="audioProgressBar" class="h-full w-0 bg-gradient-to-r from-blue-400 via-indigo-400 to-emerald-400 transition-all duration-200"></div>
+              </div>
+            </div>
+
+            <!-- Read Choices Toggle Switch (ON/OFF) -->
+            <button id="toggleReadChoicesBtn" type="button" role="switch" aria-checked="true" class="touch-btn w-full justify-between px-3.5 py-2.5 rounded-xl bg-blue-500/15 border-2 border-blue-500/60 text-white font-extrabold text-xs sm:text-sm">
+              <span>🔊 អានជម្រើស A-D ជាសំឡេង (ON/OFF)</span>
+              <span id="readChoicesPill" class="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-[11px]">បើក (ON)</span>
+            </button>
+
+            <!-- Countdown Tick Sound Toggle + Duration Selector (3s, 5s, 8s) -->
+            <div class="flex items-stretch gap-2">
+              <button id="toggleCountdownSoundBtn" type="button" role="switch" aria-checked="true" class="touch-btn flex-1 justify-between px-3 py-2.5 rounded-xl bg-amber-500/15 border-2 border-amber-500/50 text-white font-extrabold text-xs">
+                <span class="truncate">⏱️ សំឡេងរាប់ថយក្រោយម៉ោងគិត (s)</span>
+                <span id="countdownSoundPill" class="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-[11px] shrink-0">បើក (ON)</span>
+              </button>
+
+              <select id="countdownSelect" aria-label="រយៈពេលរាប់ថយក្រោយ" class="min-h-[44px] rounded-xl bg-[#0a0e17] border border-amber-500/50 px-2.5 text-amber-300 font-extrabold text-xs outline-none">
+                <option value="3" selected>3s</option>
+                <option value="5">5s</option>
+                <option value="8">8s</option>
+              </select>
+            </div>
+
+            <!-- Live Preview Playback Buttons -->
+            <div class="grid grid-cols-2 gap-2">
+              <button id="previewCurrentBtn" type="button" class="touch-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs py-2.5">
+                ▶️ ចាក់មើលសំណួរនេះ
+              </button>
+              <button id="previewAllBtn" type="button" class="touch-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-xs py-2.5">
+                ▶️ ចាក់មើលទាំងអស់
+              </button>
+            </div>
+
+            <button id="stopPreviewBtn" type="button" class="hidden touch-btn w-full rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs py-2.5">
+              ⏹️ បញ្ឈប់
+            </button>
+          </div>
+        </section>
+
+        <!-- STEP 3: MAKE & SAVE VIDEO WORKFLOW (ANDROID CHROME OPTIMIZED) -->
+        <section class="bg-[#131a2a] border border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xl">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-lg bg-indigo-500 text-white font-extrabold text-xs flex items-center justify-center shrink-0">3</span>
+            <h2 class="text-sm sm:text-base font-extrabold text-white">Make &amp; Save Video</h2>
+          </div>
+
+          <div class="space-y-1.5">
+            <label for="exportQualitySelect" class="text-xs font-bold text-slate-300">Export Speed &amp; Quality</label>
+            <select id="exportQualitySelect" class="w-full min-h-[44px] rounded-xl bg-[#0a0e17] border border-slate-700 px-3 text-white font-semibold focus:border-indigo-400 outline-none">
+              <option value="fastMobile" selected>Fast Mobile — 720p / 24fps (1.8 Mbps)</option>
+              <option value="ultraLight">Ultra-Light — 480p / 24fps (1.2 Mbps)</option>
+              <option value="standardHd">Standard HD — 720p / 30fps (2.5 Mbps)</option>
+              <option value="fullHd">Full HD — 1080p / 30fps (4.5 Mbps)</option>
+            </select>
+          </div>
+
+          <button id="makeVideoBtn" type="button" class="touch-btn w-full rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-extrabold text-sm py-3.5 shadow-lg shadow-indigo-950/60">🎬 Make Video (បង្កើតវីដេអូទាំងអស់ 2 សំណួរ .MP4)</button>
+
+          <button id="cancelRenderBtn" type="button" disabled class="touch-btn w-full rounded-xl bg-red-950/65 hover:bg-red-900/80 border border-red-700/70 text-red-200 font-extrabold text-xs sm:text-sm py-2.5">
+            ⏹️ Cancel Render
+          </button>
+
+          <!-- Live Rendering Status Card with Wake Lock Notice -->
+          <div class="bg-[#0a0e17] border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="renderStatusLabel" class="text-white font-extrabold truncate">Ready to Render (720p • 24fps)</span>
+              <span id="renderPercentLabel" class="text-emerald-400 font-extrabold shrink-0 ml-2">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+              <div id="renderProgressBar" class="h-full w-0 bg-gradient-to-r from-emerald-400 via-teal-400 to-blue-500 transition-all duration-150"></div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Keep the app open until rendering finishes. Screen stays awake automatically.
+            </p>
+          </div>
+
+          <!-- Android Chrome Save Card -->
+          <div id="androidSaveCard" class="hidden bg-emerald-950/35 border-2 border-emerald-500/60 rounded-2xl p-3.5 space-y-3 shadow-xl">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-extrabold text-emerald-300">✅ វីដេអូ .MP4 រួចរាល់!</span>
+              <div class="flex items-center gap-1.5">
+                <span id="exportDurationBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-900 text-amber-300 border border-slate-700">0s</span>
+                <span id="exportFileSizeBadge" class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">0.00 MB</span>
+                <span id="exportFormatBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/40">MP4</span>
+              </div>
+            </div>
+
+            <video id="exportedVideoPlayer" controls playsinline class="w-full max-h-52 rounded-xl bg-black border border-slate-700"></video>
+
+            <button id="downloadPhoneBtn" type="button" class="android-save-btn touch-btn w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm px-4 shadow-lg">
+              ⬇️ ទាញយកវីដេអូចូលទូរសព្ទ (.MP4)
+            </button>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button id="sharePhoneBtn" type="button" class="android-save-btn touch-btn w-full rounded-xl bg-blue-500 hover:bg-blue-400 text-slate-950 font-extrabold text-xs px-3">
+                📤 Share / Save ទៅ Gallery ឬ App ផ្សេង
+              </button>
+              <button id="openTabBtn" type="button" class="android-save-btn touch-btn w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs px-3">
+                🔗 បើកវីដេអូក្នុង Tab ថ្មី
+              </button>
+            </div>
+
+            <p class="text-[11px] text-emerald-200/90 bg-[#0a0e17]/90 border border-emerald-500/25 rounded-xl p-2.5 leading-relaxed">
+              📁 <strong>ទីតាំងហ្វាល់លើទូរសព្ទ៖</strong> សូមបើកកម្មវិធី <strong>Files (ឯកសារ) ➔ Downloads</strong> ដើម្បីមើលវីដេអូ <span id="savedFilenameSpan" class="font-bold text-amber-300">YEOM_BROS_QA_Video.mp4</span> ។
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-opacity duration-200 bg-slate-800 border border-amber-400 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-2xl max-w-[92vw] text-center opacity-0"></div>
+
+  <!-- Footer -->
+  <footer class="bg-[#131a2a] border-t border-slate-800 py-3.5 px-4 text-center text-xs text-slate-400 mt-auto">
+    Copyright by : YEOM BROS | By Admin Bros KH
+  </footer>
+
+  <script>
+    "use strict";
+
+    // =========================================================================
+    // CONSTANTS, KHMER PHONETIC MAP (អេ, ប៊ី, ស៊ី, ឌី) & OFFLINE SAMPLE BANKS
+    // =========================================================================
+    const STORAGE = {
+      keyList: "yb_qa_keylist_v2",
+      activeKeyIdx: "yb_qa_active_key_idx_v2",
+      qaModel: "yb_qa_model_v2",
+      ttsModel: "yb_tts_model_v2",
+      engine: "yb_qa_engine_v2",
+      maleVoice: "yb_qa_male_voice_v2",
+      femaleVoice: "yb_qa_female_voice_v2",
+      edgeUrl: "yb_qa_edge_url_v2",
+      mainTitle: "yb_qa_main_title_v2",
+      watermark: "yb_qa_watermark_v2",
+      countdown: "yb_qa_countdown_v2",
+      theme: "yb_qa_theme_v2",
+      ratio: "yb_qa_ratio_v2",
+      readChoices: "yb_qa_read_choices_v2",
+      countdownSound: "yb_qa_countdown_sound_v2",
+      exportQuality: "yb_qa_export_quality_v2",
+      history: "yb_qa_history_v2"
+    };
+
+    const QA_MODEL_FALLBACK_ORDER = [
+      "gemini-3.5-flash-lite",
+      "gemini-4-hydrogen",
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash"
+    ];
+
+    const TTS_MODEL_FALLBACK_ORDER = [
+      "gemini-3.8-flash-tts",
+      "gemini-3.8-flash-lite-tts",
+      "gemini-2.5-flash-preview-tts",
+      "gemini-2.5-pro-preview-tts"
+    ];
+
+    function buildModelFallbackList(selectEl, defaultList) {
+      const chosen = selectEl && selectEl.value ? selectEl.value.trim() : "";
+      const list = [];
+      if (chosen) list.push(chosen);
+      for (const m of defaultList) {
+        if (m && !list.includes(m)) list.push(m);
+      }
+      return list;
+    }
+
+    const CHOICE_LETTERS = ["A", "B", "C", "D"];
+    const KHMER_SPOKEN_LETTERS = ["អេ", "ប៊ី", "ស៊ី", "ឌី"];
+    // Audio-only letter names: some Khmer TTS voices omit or mispronounce the
+    // Khmer spellings ប៊ី / ស៊ី. Use clear phonetic English names for B and C.
+    const KHMER_TTS_LETTERS = ["អេ", "Bee", "See", "ឌី"];
+    const CHOICE_SECTION_LABEL = "ជ្រើសរើសចម្លើយ";
+
+    const PLATFORM_RATIOS = {
+      "9:16": { width: 1080, height: 1920, wide: false, gridCols: 1, label: "1080×1920" },
+      "16:9": { width: 1920, height: 1080, wide: true, gridCols: 2, label: "1920×1080" },
+      "1:1":  { width: 1080, height: 1080, wide: false, gridCols: 2, label: "1080×1080" },
+      "4:5":  { width: 1080, height: 1350, wide: false, gridCols: 1, label: "1080×1350" },
+      "21:9": { width: 1920, height: 822,  wide: true, gridCols: 2, label: "1920×822" }
+    };
+
+    const EXPORT_QUALITY_PRESETS = {
+      fastMobile: {
+        shortSide: 720,
+        fps: 24,
+        bitrate: 1_800_000,
+        shortLabel: "720p • 24fps"
+      },
+      ultraLight: {
+        shortSide: 480,
+        fps: 24,
+        bitrate: 1_200_000,
+        shortLabel: "480p • 24fps"
+      },
+      standardHd: {
+        shortSide: 720,
+        fps: 30,
+        bitrate: 2_500_000,
+        shortLabel: "720p • 30fps"
+      },
+      fullHd: {
+        shortSide: 1080,
+        fps: 30,
+        bitrate: 4_500_000,
+        shortLabel: "1080p • 30fps"
+      }
+    };
+
+    const CANVAS_THEMES = {
+      midnightNavy: {
+        bgStart: "#070a14",
+        bgEnd: "#131c36",
+        accent: "#f59e0b",
+        qCardBg: "rgba(19, 26, 42, 0.96)",
+        qCardBorder: "#3b82f6",
+        choiceBorder: "rgba(59, 130, 246, 0.48)",
+        speakingBorder: "#38bdf8",
+        correctBorder: "#10b981",
+        correctText: "#a7f3d0"
+      },
+      emeraldDark: {
+        bgStart: "#04140f",
+        bgEnd: "#064e3b",
+        accent: "#34d399",
+        qCardBg: "rgba(6, 26, 20, 0.96)",
+        qCardBorder: "#34d399",
+        choiceBorder: "rgba(52, 211, 153, 0.48)",
+        speakingBorder: "#fbbf24",
+        correctBorder: "#10b981",
+        correctText: "#d1fae5"
+      },
+      royalIndigo: {
+        bgStart: "#0d0924",
+        bgEnd: "#29145c",
+        accent: "#f59e0b",
+        qCardBg: "rgba(19, 14, 46, 0.96)",
+        qCardBorder: "#818cf8",
+        choiceBorder: "rgba(129, 140, 248, 0.48)",
+        speakingBorder: "#38bdf8",
+        correctBorder: "#10b981",
+        correctText: "#a7f3d0"
+      },
+      crimsonNoir: {
+        bgStart: "#16070b",
+        bgEnd: "#3f0a12",
+        accent: "#fbbf24",
+        qCardBg: "rgba(28, 10, 15, 0.96)",
+        qCardBorder: "#f59e0b",
+        choiceBorder: "rgba(245, 158, 11, 0.48)",
+        speakingBorder: "#60a5fa",
+        correctBorder: "#10b981",
+        correctText: "#a7f3d0"
+      }
+    };
+
+    const SAMPLE_QA_BANKS = {
+      khmer: [
+        {
+          question: "តើប្រាសាទអង្គរវត្តត្រូវបានសាងសង់ឡើងដោយព្រះមហាក្សត្រអង្គណា?",
+          choices: ["ព្រះបាទជ័យវរ្ម័នទី ៧", "ព្រះបាទសូរ្យវរ្ម័នទី ២", "ព្រះបាទយសោវរ្ម័នទី ១", "ព្រះបាទអង្គឌួង"],
+          correctIndex: 1
+        },
+        {
+          question: "តើបឹងទឹកសាបដែលធំជាងគេបំផុតនៅតំបន់អាស៊ីអាគ្នេយ៍មានឈ្មោះអ្វី?",
+          choices: ["បឹងទន្លេសាប", "បឹងយក្សឡោម", "បឹងកក់", "បឹងតាមោក"],
+          correctIndex: 0
+        },
+        {
+          question: "តើភ្នំដែលខ្ពស់ជាងគេបំផុតនៅក្នុងប្រទេសកម្ពុជាមានឈ្មោះអ្វី?",
+          choices: ["ភ្នំបូកគោ", "ភ្នំគូលែន", "ភ្នំឱរ៉ាល់", "ភ្នំសន្ទុក"],
+          correctIndex: 2
+        },
+        {
+          question: "តើទិវាបុណ្យឯករាជ្យជាតិរបស់ប្រទេសកម្ពុជាប្រារព្ធឡើងនៅថ្ងៃទីប៉ុន្មាន?",
+          choices: ["ថ្ងៃទី ៧ ខែមករា", "ថ្ងៃទី ២៤ ខែកញ្ញា", "ថ្ងៃទី ២៣ ខែតុលា", "ថ្ងៃទី ៩ ខែវិច្ឆិកា"],
+          correctIndex: 3
+        },
+        {
+          question: "តើបុរាណដ្ឋានប្រាសាទព្រះវិហារស្ថិតនៅលើជួរភ្នំអ្វី?",
+          choices: ["ជួរភ្នំក្រវាញ", "ជួរភ្នំដំរី", "ជួរភ្នំដងរែក", "ភ្នំបាខែង"],
+          correctIndex: 2
+        },
+        {
+          question: "តើរាជធានីបុរាណរបស់អាណាចក្រខ្មែរមុនសម័យអង្គរមានឈ្មោះអ្វី?",
+          choices: ["ឥសានបុរៈ", "ឧដុង្គ", "លង្វែក", "ចតុមុខ"],
+          correctIndex: 0
+        }
+      ],
+      english: [
+        {
+          question: "Which word is a synonym for 'Abundant'?",
+          choices: ["Scarce", "Plentiful", "Empty", "Fragile"],
+          correctIndex: 1
+        },
+        {
+          question: "Choose the correct sentence: 'She _____ to London twice this year.'",
+          choices: ["have been", "has been", "was go", "going"],
+          correctIndex: 1
+        },
+        {
+          question: "What does the English idiom 'Break the ice' mean?",
+          choices: ["To freeze water", "To start a friendly conversation", "To end a meeting", "To make a mistake"],
+          correctIndex: 1
+        },
+        {
+          question: "Select the correct preposition: 'We are looking forward _____ meeting you.'",
+          choices: ["at", "for", "to", "with"],
+          correctIndex: 2
+        },
+        {
+          question: "Which word means 'happening once every year'?",
+          choices: ["Monthly", "Weekly", "Annual", "Decade"],
+          correctIndex: 2
+        },
+        {
+          question: "Choose the correct past participle of the verb 'Write':",
+          choices: ["Wrote", "Written", "Writing", "Writes"],
+          correctIndex: 1
+        }
+      ],
+      chemistry: [
+        {
+          question: "តើរូបមន្តគីមីរបស់ទឹកសុទ្ធមានធាតុផ្សំអ្វីខ្លះ?",
+          choices: ["កាបូនឌីអុកស៊ីត", "អ៊ីដ្រូសែនពីរ អុកស៊ីសែនមួយ", "អាស៊ីតស៊ុលផួរិច", "សូដ្យូមក្លរួ"],
+          correctIndex: 1
+        },
+        {
+          question: "តើឧស្ម័នអ្វីដែលមានបរិមាណច្រើនជាងគេបំផុតនៅក្នុងបរិយាកាសផែនដី?",
+          choices: ["អុកស៊ីសែន", "កាបូនឌីអុកស៊ីត", "អាសូត", "អ៊ីដ្រូសែន"],
+          correctIndex: 2
+        },
+        {
+          question: "តើតម្លៃកម្រិតណឺតរបស់ទឹកសុទ្ធស្មើនឹងប៉ុន្មាន?",
+          choices: ["ស្មើនឹង ៥", "ស្មើនឹង ៧", "ស្មើនឹង ៩", "ស្មើនឹង ១៤"],
+          correctIndex: 1
+        },
+        {
+          question: "តើលោហៈអ្វីដែលមានសភាពរាវនៅសីតុណ្ហភាពបន្ទប់ធម្មតា?",
+          choices: ["ដែក", "ទង់ដែង", "បារត", "អាលុយមីញ៉ូម"],
+          correctIndex: 2
+        },
+        {
+          question: "តើឧស្ម័នអ្វីដែលរុក្ខជាតិស្រូបយកដើម្បីធ្វើរស្មីសំយោគ?",
+          choices: ["កាបូនឌីអុកស៊ីត", "អុកស៊ីសែន", "អេល្យូម", "មេតាន"],
+          correctIndex: 0
+        },
+        {
+          question: "តើធាតុគីមីទី ១ នៅក្នុងតារាងខួបនៃធាតុគីមីគឺជាធាតុអ្វី?",
+          choices: ["អេល្យូម", "អ៊ីដ្រូសែន", "អុកស៊ីសែន", "កាបូន"],
+          correctIndex: 1
+        }
+      ]
+    };
+
+    // =========================================================================
+    // APPLICATION STATE & CACHE
+    // =========================================================================
+    function createSlideObject(item, idSeed = Date.now()) {
+      const choices = Array.isArray(item.choices)
+        ? [0, 1, 2, 3].map((i) => String(item.choices[i] || "").trim())
+        : ["", "", "", ""];
+      const correctIndex = Math.max(0, Math.min(3, Number(item.correctIndex) || 0));
+
+      return {
+        id: idSeed,
+        question: String(item.question || "").trim(),
+        choices,
+        correctIndex,
+        qAudio: null,
+        qVoiceLabel: "",
+        choiceAudios: [null, null, null, null],
+        choiceVoiceLabels: ["", "", "", ""],
+        aAudio: null,
+        aVoiceLabel: ""
+      };
+    }
+
+    let slides = [
+      createSlideObject(SAMPLE_QA_BANKS.khmer[0], 101),
+      createSlideObject(SAMPLE_QA_BANKS.khmer[1], 102)
+    ];
+
+    let apiKeyEntries = [];
+    let activeKeyIndex = 0;
+
+    let activeSlideIdx = 0;
+    let selectedGenCount = 3;
+    let currentRatioKey = "9:16";
+    let readChoicesEnabled = true;
+    let countdownSoundEnabled = true;
+    let questionHistory = [];
+
+    const ttsAudioCache = new Map();
+
+    let isBusy = false;
+    let abortRequested = false;
+    let audioCtx = null;
+    let currentAudioSource = null;
+    let streamAudioDest = null;
+    let wakeLockSentinel = null;
+
+    let exportedBlob = null;
+    let exportedObjectUrl = "";
+    let exportedFileName = "YEOM_BROS_QA_Video.mp4";
+    let exportedMimeType = "video/mp4";
+
+    const canvasAnim = {
+      stage: "idle",
+      activeChoiceIdx: -1,
+      countdownLeft: 0,
+      countdownMax: 3,
+      slidePos: 1,
+      slideTotal: 2
+    };
+
+    // =========================================================================
+    // DOM REFERENCES
+    // =========================================================================
+    const canvas = document.getElementById("previewCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const openSettingsBtn = document.getElementById("openSettingsBtn");
+    const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+    const settingsModal = document.getElementById("settingsModal");
+    const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+    const headerActiveKeyBadge = document.getElementById("headerActiveKeyBadge");
+
+    const newApiKeyInput = document.getElementById("newApiKeyInput");
+    const addApiKeyBtn = document.getElementById("addApiKeyBtn");
+    const apiKeyListContainer = document.getElementById("apiKeyListContainer");
+    const keysCountBadge = document.getElementById("keysCountBadge");
+    const qaModelSelect = document.getElementById("qaModelSelect");
+    const ttsModelSelect = document.getElementById("ttsModelSelect");
+    const voiceEngineSelect = document.getElementById("voiceEngineSelect");
+    const maleVoiceSelect = document.getElementById("maleVoiceSelect");
+    const femaleVoiceSelect = document.getElementById("femaleVoiceSelect");
+    const edgeUrlInput = document.getElementById("edgeUrlInput");
+    const mainTitleInput = document.getElementById("mainTitleInput");
+    const watermarkInput = document.getElementById("watermarkInput");
+    const themePresetSelect = document.getElementById("themePresetSelect");
+
+    const errorBanner = document.getElementById("errorBanner");
+    const errorBannerMsg = document.getElementById("errorBannerMsg");
+    const toggleErrorDetailsBtn = document.getElementById("toggleErrorDetailsBtn");
+    const closeErrorBannerBtn = document.getElementById("closeErrorBannerBtn");
+    const errorDetailsPre = document.getElementById("errorDetailsPre");
+
+    const historyBadge = document.getElementById("historyBadge");
+    const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+    const topicPresetSelect = document.getElementById("topicPresetSelect");
+    const customTopicInput = document.getElementById("customTopicInput");
+    const topicLangHint = document.getElementById("topicLangHint");
+    const autoGenerateBtn = document.getElementById("autoGenerateBtn");
+
+    const totalSlidesCountLabel = document.getElementById("totalSlidesCountLabel");
+    const addSlideBtn = document.getElementById("addSlideBtn");
+    const qaCardsListContainer = document.getElementById("qaCardsListContainer");
+
+    const resolutionBadge = document.getElementById("resolutionBadge");
+    const allAudiosSummaryBadge = document.getElementById("allAudiosSummaryBadge");
+    const generateAllAudiosBtn = document.getElementById("generateAllAudiosBtn");
+    const audioStatusText = document.getElementById("audioStatusText");
+    const audioProgressPercent = document.getElementById("audioProgressPercent");
+    const audioProgressBar = document.getElementById("audioProgressBar");
+    const toggleReadChoicesBtn = document.getElementById("toggleReadChoicesBtn");
+    const readChoicesPill = document.getElementById("readChoicesPill");
+    const toggleCountdownSoundBtn = document.getElementById("toggleCountdownSoundBtn");
+    const countdownSoundPill = document.getElementById("countdownSoundPill");
+    const countdownSelect = document.getElementById("countdownSelect");
+    const previewCurrentBtn = document.getElementById("previewCurrentBtn");
+    const previewAllBtn = document.getElementById("previewAllBtn");
+    const stopPreviewBtn = document.getElementById("stopPreviewBtn");
+
+    const exportQualitySelect = document.getElementById("exportQualitySelect");
+    const makeVideoBtn = document.getElementById("makeVideoBtn");
+    const cancelRenderBtn = document.getElementById("cancelRenderBtn");
+    const renderStatusLabel = document.getElementById("renderStatusLabel");
+    const renderPercentLabel = document.getElementById("renderPercentLabel");
+    const renderProgressBar = document.getElementById("renderProgressBar");
+
+    const androidSaveCard = document.getElementById("androidSaveCard");
+    const exportDurationBadge = document.getElementById("exportDurationBadge");
+    const exportFileSizeBadge = document.getElementById("exportFileSizeBadge");
+    const exportFormatBadge = document.getElementById("exportFormatBadge");
+    const exportedVideoPlayer = document.getElementById("exportedVideoPlayer");
+    const downloadPhoneBtn = document.getElementById("downloadPhoneBtn");
+    const sharePhoneBtn = document.getElementById("sharePhoneBtn");
+    const openTabBtn = document.getElementById("openTabBtn");
+    const savedFilenameSpan = document.getElementById("savedFilenameSpan");
+    const toastBox = document.getElementById("toastBox");
+
+    // =========================================================================
+    // UTILITIES: TOAST, ERROR BANNER, WAKE LOCK & DIRECT HTML DOWNLOAD
+    // =========================================================================
+    function showToast(message) {
+      toastBox.textContent = message;
+      toastBox.classList.remove("opacity-0");
+      toastBox.classList.add("opacity-100");
+      clearTimeout(toastBox._timer);
+      toastBox._timer = setTimeout(() => {
+        toastBox.classList.remove("opacity-100");
+        toastBox.classList.add("opacity-0");
+      }, 3200);
+    }
+
+    function showError(summary, details = "") {
+      errorBannerMsg.textContent = `⚠️ ${summary}`;
+      errorDetailsPre.textContent = details || summary;
+      errorBanner.classList.remove("hidden");
+    }
+
+    function hideError() {
+      errorBanner.classList.add("hidden");
+      errorDetailsPre.classList.add("hidden");
+    }
+
+    async function requestScreenWakeLock() {
+      try {
+        if ("wakeLock" in navigator && !wakeLockSentinel) {
+          wakeLockSentinel = await navigator.wakeLock.request("screen");
+          wakeLockSentinel.addEventListener("release", () => {
+            wakeLockSentinel = null;
+          });
+        }
+      } catch (_) {}
+    }
+
+    async function releaseScreenWakeLock() {
+      try {
+        if (wakeLockSentinel) {
+          await wakeLockSentinel.release();
+          wakeLockSentinel = null;
+        }
+      } catch (_) {}
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0.00 MB";
+      const mb = bytes / (1024 * 1024);
+      if (mb >= 0.1) return `${mb.toFixed(2)} MB`;
+      return `${(bytes / 1024).toFixed(1)} KB`;
+    }
+
+    function isEnglishText(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return false;
+      const hasKhmer = /[\u1780-\u17FF]/.test(clean);
+      const hasLatin = /[A-Za-z]/.test(clean);
+      return !hasKhmer && hasLatin;
+    }
+
+    function isEnglishTopic(topicStr) {
+      const t = String(topicStr || "").trim().toLowerCase();
+      return t === "english" || t.includes("english") || t.includes("grammar") || t.includes("vocabulary");
+    }
+
+    function updateTopicLangHint() {
+      const topic = customTopicInput.value || "";
+      if (isEnglishTopic(topic)) {
+        topicLangHint.textContent = "🇬🇧 English Q&A Mode";
+        topicLangHint.className = "text-[11px] font-bold text-blue-400";
+      } else {
+        topicLangHint.textContent = "🇰🇭 ភាសាខ្មែរសុទ្ធ ១០០%";
+        topicLangHint.className = "text-[11px] font-bold text-amber-400";
+      }
+    }
+
+    function updateSelectedCount(newCount) {
+      selectedGenCount = Number(newCount) || 3;
+      document.querySelectorAll(".count-btn").forEach((btn) => {
+        const val = parseInt(btn.getAttribute("data-count"), 10);
+        const isActive = val === selectedGenCount;
+        btn.className = isActive
+          ? "count-btn touch-btn rounded-xl bg-amber-400 border border-amber-400 text-slate-950 font-extrabold text-sm"
+          : "count-btn touch-btn rounded-xl bg-[#0a0e17] border border-slate-700 text-white font-bold text-sm";
+      });
+    }
+
+    function getActiveExportQuality() {
+      return EXPORT_QUALITY_PRESETS[exportQualitySelect.value] || EXPORT_QUALITY_PRESETS.fastMobile;
+    }
+
+    function computeExportDimensions(ratioKey, qualityKey) {
+      const ratio = PLATFORM_RATIOS[ratioKey] || PLATFORM_RATIOS["9:16"];
+      const quality = EXPORT_QUALITY_PRESETS[qualityKey] || EXPORT_QUALITY_PRESETS.fastMobile;
+      const shortTarget = quality.shortSide;
+      const baseShort = Math.min(ratio.width, ratio.height);
+      const scale = shortTarget / baseShort;
+      let w = Math.round(ratio.width * scale);
+      let h = Math.round(ratio.height * scale);
+      if (w % 2 !== 0) w -= 1;
+      if (h % 2 !== 0) h -= 1;
+      return { width: w, height: h, fps: quality.fps, bitrate: quality.bitrate, shortLabel: quality.shortLabel };
+    }
+
+    function updateRenderReadyLabel() {
+      if (isBusy) return;
+      const q = getActiveExportQuality();
+      renderStatusLabel.textContent = `Ready to Render (${q.shortLabel})`;
+    }
+
+    // =========================================================================
+    // MULTI-KEY GEMINI API MANAGER (ADD, SET ACTIVE, TEST, AUTO FAILOVER)
+    // =========================================================================
+    // Retry policy: switch model for model/request errors; switch API key for
+    // authentication, permission, quota, and rate-limit errors. Never delete a key.
+    function isGeminiKeyFailure(err) {
+      const status = Number(err?.status || 0);
+      const message = String(err?.message || '').toLowerCase();
+      return status === 401 || status === 403 || status === 429 ||
+        message.includes('api key not valid') ||
+        message.includes('invalid api key') ||
+        message.includes('quota') ||
+        message.includes('rate limit') ||
+        message.includes('permission denied');
+    }
+
+    function markGeminiKeyError(entry, err) {
+      if (!entry) return;
+      entry.status = 'error';
+      entry.note = err?.status ? `HTTP ${err.status}` : 'Quota/Auth Error';
+      persistApiKeyStore();
+    }
+
+    function maskApiKey(key) {
+      const clean = String(key || "").trim();
+      if (clean.length <= 10) return clean;
+      return `${clean.slice(0, 6)}...${clean.slice(-4)}`;
+    }
+
+    function persistApiKeyStore() {
+      try {
+        localStorage.setItem(STORAGE.keyList, JSON.stringify(apiKeyEntries));
+        localStorage.setItem(STORAGE.activeKeyIdx, String(activeKeyIndex));
+      } catch (_) {}
+      renderApiKeyManager();
+    }
+
+    function addApiKeysFromInput(rawInput) {
+      const tokens = String(rawInput || "")
+        .split(/[\r\n,\s]+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 12);
+
+      if (tokens.length === 0) {
+        showToast("⚠️ សូមបញ្ចូល Gemini API Key ឱ្យបានត្រឹមត្រូវ (ឧ. AIzaSy...)");
+        newApiKeyInput.focus();
+        return;
+      }
+
+      let addedCount = 0;
+      for (const token of tokens) {
+        const existingIdx = apiKeyEntries.findIndex((e) => e.key === token);
+        if (existingIdx >= 0) {
+          apiKeyEntries[existingIdx].status = "standby";
+          apiKeyEntries[existingIdx].note = "";
+          activeKeyIndex = existingIdx;
+        } else {
+          apiKeyEntries.push({ key: token, status: "standby", note: "" });
+          activeKeyIndex = apiKeyEntries.length - 1;
+          addedCount++;
+        }
+      }
+
+      newApiKeyInput.value = "";
+      persistApiKeyStore();
+      showToast(
+        addedCount > 0
+          ? `✅ បានបន្ថែម ${addedCount} Key និងកំណត់ Key #${activeKeyIndex + 1} ជា Active`
+          : `🟢 បានកំណត់ Key #${activeKeyIndex + 1} ជា Active`
+      );
+    }
+
+    function setActiveKey(idx) {
+      if (idx < 0 || idx >= apiKeyEntries.length) return;
+      activeKeyIndex = idx;
+      apiKeyEntries[idx].status = "standby";
+      apiKeyEntries[idx].note = "";
+      persistApiKeyStore();
+      showToast(`🟢 កំពុងប្រើ Key #${idx + 1} (${maskApiKey(apiKeyEntries[idx].key)})`);
+    }
+
+    function deleteApiKey(idx) {
+      if (idx < 0 || idx >= apiKeyEntries.length) return;
+      apiKeyEntries.splice(idx, 1);
+      if (apiKeyEntries.length === 0) {
+        activeKeyIndex = 0;
+      } else if (activeKeyIndex >= apiKeyEntries.length) {
+        activeKeyIndex = apiKeyEntries.length - 1;
+      }
+      persistApiKeyStore();
+      showToast("🗑️ បានលុប API Key រួចរាល់");
+    }
+
+    async function testSingleApiKey(idx) {
+      const entry = apiKeyEntries[idx];
+      if (!entry) return;
+
+      entry.note = "កំពុងតេស្ត...";
+      renderApiKeyManager();
+
+      const testModels = buildModelFallbackList(qaModelSelect, QA_MODEL_FALLBACK_ORDER);
+      let lastErr = null;
+
+      for (const testModel of testModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${testModel}:generateContent?key=${encodeURIComponent(entry.key)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: "Reply OK" }] }],
+              generationConfig: { maxOutputTokens: 10 }
+            })
+          });
+
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const err = new Error(json?.error?.message || `HTTP ${res.status}`);
+            err.status = res.status;
+            throw err;
+          }
+
+          entry.status = "standby";
+          entry.note = `ដំណើរការល្អ (${testModel})`;
+          activeKeyIndex = idx;
+          persistApiKeyStore();
+          hideError();
+          showToast(`✅ Key #${idx + 1} (${maskApiKey(entry.key)}) ដំណើរការល្អលើ ${testModel}!`);
+          return;
+        } catch (err) {
+          lastErr = err;
+          if (isGeminiKeyFailure(err)) break;
+        }
+      }
+
+      entry.status = "error";
+      entry.note = "Quota/Error";
+      persistApiKeyStore();
+      showError(`Key #${idx + 1} មានបញ្ហា`, lastErr?.message || String(lastErr));
+    }
+
+    function renderApiKeyManager() {
+      const total = apiKeyEntries.length;
+      keysCountBadge.textContent = `${total} Key${total === 1 ? "" : "s"}`;
+
+      if (total === 0) {
+        headerActiveKeyBadge.textContent = "⚠️ គ្មាន Key";
+        headerActiveKeyBadge.className = "touch-btn px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/45 text-amber-300 text-xs font-bold";
+        apiKeyListContainer.innerHTML = `
+          <div class="text-center py-3 px-2 rounded-xl bg-[#131a2a] border border-dashed border-slate-700 text-xs text-slate-400">
+            មិនទាន់មាន Gemini API Key ទេ — សូមបិទភ្ជាប់ Key ខាងលើ រួចចុច <strong>➕ បន្ថែម Key</strong>
+          </div>
+        `;
+        return;
+      }
+
+      if (activeKeyIndex < 0 || activeKeyIndex >= total) activeKeyIndex = 0;
+      const activeEntry = apiKeyEntries[activeKeyIndex];
+      headerActiveKeyBadge.textContent = `🟢 Key #${activeKeyIndex + 1} Active`;
+      headerActiveKeyBadge.title = maskApiKey(activeEntry.key);
+      headerActiveKeyBadge.className = "touch-btn px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/45 text-emerald-300 text-xs font-bold";
+
+      apiKeyListContainer.innerHTML = "";
+      apiKeyEntries.forEach((entry, idx) => {
+        const isActive = idx === activeKeyIndex;
+        const isErr = entry.status === "error";
+
+        const row = document.createElement("div");
+        row.className = isActive
+          ? "flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-950/35 border-2 border-emerald-500/65"
+          : "flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#131a2a] border border-slate-800";
+
+        const statusLabel = isActive
+          ? `<span class="text-[11px] font-extrabold text-emerald-300">🟢 Active</span>`
+          : (isErr
+            ? `<span class="text-[11px] font-bold text-red-400">🔴 Quota/Error</span>`
+            : `<span class="text-[11px] font-semibold text-slate-400">⚪ Standby</span>`);
+
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-extrabold text-white">#${idx + 1} • ${maskApiKey(entry.key)}</span>
+              ${statusLabel}
+            </div>
+            ${entry.note ? `<p class="text-[10px] text-slate-400 mt-0.5 truncate">${entry.note}</p>` : ""}
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${!isActive ? `<button type="button" data-action="activate" data-idx="${idx}" class="touch-btn px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-300 text-[11px] font-extrabold">ប្រើ Key នេះ</button>` : ""}
+            <button type="button" data-action="test" data-idx="${idx}" class="touch-btn px-2.5 py-1 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/50 text-blue-300 text-[11px] font-bold">🧪 Test</button>
+            <button type="button" data-action="delete" data-idx="${idx}" class="touch-btn px-2.5 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800/70 text-red-300 text-[11px] font-bold">🗑️</button>
+          </div>
+        `;
+        apiKeyListContainer.appendChild(row);
+      });
+    }
+
+    function updateReadChoicesToggleUI() {
+      toggleReadChoicesBtn.setAttribute("aria-checked", String(readChoicesEnabled));
+      if (readChoicesEnabled) {
+        toggleReadChoicesBtn.className = "touch-btn w-full justify-between px-3.5 py-2.5 rounded-xl bg-blue-500/15 border-2 border-blue-500/60 text-white font-extrabold text-xs sm:text-sm";
+        readChoicesPill.textContent = "បើក (ON)";
+        readChoicesPill.className = "px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-[11px]";
+      } else {
+        toggleReadChoicesBtn.className = "touch-btn w-full justify-between px-3.5 py-2.5 rounded-xl bg-[#0a0e17] border border-slate-700 text-slate-400 font-bold text-xs sm:text-sm";
+        readChoicesPill.textContent = "បិទ (OFF)";
+        readChoicesPill.className = "px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 font-extrabold text-[11px]";
+      }
+    }
+
+    function updateCountdownSoundToggleUI() {
+      toggleCountdownSoundBtn.setAttribute("aria-checked", String(countdownSoundEnabled));
+      if (countdownSoundEnabled) {
+        toggleCountdownSoundBtn.className = "touch-btn flex-1 justify-between px-3 py-2.5 rounded-xl bg-amber-500/15 border-2 border-amber-500/50 text-white font-extrabold text-xs";
+        countdownSoundPill.textContent = "បើក (ON)";
+        countdownSoundPill.className = "px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-[11px] shrink-0";
+      } else {
+        toggleCountdownSoundBtn.className = "touch-btn flex-1 justify-between px-3 py-2.5 rounded-xl bg-[#0a0e17] border border-slate-700 text-slate-400 font-bold text-xs";
+        countdownSoundPill.textContent = "បិទ (OFF)";
+        countdownSoundPill.className = "px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-300 font-extrabold text-[11px] shrink-0";
+      }
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE.keyList, JSON.stringify(apiKeyEntries));
+        localStorage.setItem(STORAGE.activeKeyIdx, String(activeKeyIndex));
+        localStorage.setItem(STORAGE.qaModel, qaModelSelect.value);
+        localStorage.setItem(STORAGE.ttsModel, ttsModelSelect.value);
+        localStorage.setItem(STORAGE.engine, voiceEngineSelect.value);
+        localStorage.setItem(STORAGE.maleVoice, maleVoiceSelect.value);
+        localStorage.setItem(STORAGE.femaleVoice, femaleVoiceSelect.value);
+        localStorage.setItem(STORAGE.edgeUrl, edgeUrlInput.value.trim());
+        localStorage.setItem(STORAGE.mainTitle, mainTitleInput.value.trim() || "សំណួរ");
+        localStorage.setItem(STORAGE.watermark, watermarkInput.value.trim());
+        localStorage.setItem(STORAGE.countdown, countdownSelect.value);
+        localStorage.setItem(STORAGE.theme, themePresetSelect.value);
+        localStorage.setItem(STORAGE.ratio, currentRatioKey);
+        localStorage.setItem(STORAGE.readChoices, readChoicesEnabled ? "1" : "0");
+        localStorage.setItem(STORAGE.countdownSound, countdownSoundEnabled ? "1" : "0");
+        localStorage.setItem(STORAGE.exportQuality, exportQualitySelect.value);
+      } catch (_) {}
+      renderApiKeyManager();
+    }
+
+    function loadSettings() {
+      try {
+        const rawList = localStorage.getItem(STORAGE.keyList);
+        const savedIdx = localStorage.getItem(STORAGE.activeKeyIdx);
+
+        if (rawList) {
+          const parsed = JSON.parse(rawList);
+          if (Array.isArray(parsed)) {
+            apiKeyEntries = parsed.filter((x) => x && typeof x.key === "string" && x.key.trim());
+          }
+        }
+
+        if (savedIdx !== null) {
+          activeKeyIndex = Math.max(0, Math.min(Math.max(0, apiKeyEntries.length - 1), parseInt(savedIdx, 10) || 0));
+        }
+
+        const qm = localStorage.getItem(STORAGE.qaModel);
+        const tm = localStorage.getItem(STORAGE.ttsModel);
+        const e = localStorage.getItem(STORAGE.engine);
+        const mv = localStorage.getItem(STORAGE.maleVoice);
+        const fv = localStorage.getItem(STORAGE.femaleVoice);
+        const u = localStorage.getItem(STORAGE.edgeUrl);
+        const t = localStorage.getItem(STORAGE.mainTitle);
+        const w = localStorage.getItem(STORAGE.watermark);
+        const c = localStorage.getItem(STORAGE.countdown);
+        const th = localStorage.getItem(STORAGE.theme);
+        const r = localStorage.getItem(STORAGE.ratio);
+        const rc = localStorage.getItem(STORAGE.readChoices);
+        const cs = localStorage.getItem(STORAGE.countdownSound);
+        const eq = localStorage.getItem(STORAGE.exportQuality);
+        const h = localStorage.getItem(STORAGE.history);
+
+        if (qm && Array.from(qaModelSelect.options).some((o) => o.value === qm)) qaModelSelect.value = qm;
+        if (tm && Array.from(ttsModelSelect.options).some((o) => o.value === tm)) ttsModelSelect.value = tm;
+        if (e) voiceEngineSelect.value = e;
+        if (mv) maleVoiceSelect.value = mv;
+        if (fv) femaleVoiceSelect.value = fv;
+        if (u) edgeUrlInput.value = u;
+        if (t) mainTitleInput.value = t === "សំនួរ" ? "សំណួរ" : t;
+        if (w !== null) watermarkInput.value = w;
+        if (c) countdownSelect.value = c;
+        if (th && CANVAS_THEMES[th]) themePresetSelect.value = th;
+        if (r && PLATFORM_RATIOS[r]) applyPlatformRatio(r, false);
+        if (rc !== null) readChoicesEnabled = rc !== "0";
+        if (cs !== null) countdownSoundEnabled = cs !== "0";
+        if (eq && EXPORT_QUALITY_PRESETS[eq]) exportQualitySelect.value = eq;
+        if (h) {
+          const parsedH = JSON.parse(h);
+          if (Array.isArray(parsedH)) questionHistory = parsedH;
+        }
+      } catch (_) {}
+
+      historyBadge.textContent = `ប្រវត្តិ៖ ${questionHistory.length}`;
+      updateReadChoicesToggleUI();
+      updateCountdownSoundToggleUI();
+      updateTopicLangHint();
+      updateRenderReadyLabel();
+      renderApiKeyManager();
+    }
+
+    function recordQuestionHistory(questions) {
+      for (const q of questions) {
+        const clean = String(q || "").trim();
+        if (clean && !questionHistory.includes(clean)) {
+          questionHistory.push(clean);
+        }
+      }
+      if (questionHistory.length > 300) {
+        questionHistory = questionHistory.slice(-300);
+      }
+      try {
+        localStorage.setItem(STORAGE.history, JSON.stringify(questionHistory));
+      } catch (_) {}
+      historyBadge.textContent = `ប្រវត្តិ៖ ${questionHistory.length}`;
+    }
+
+    // =========================================================================
+    // LOCKED MALE (Q & A-D) / FEMALE (ANSWER) TTS ENGINE + 3-TIER FALLBACK
+    // =========================================================================
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function isSlideEnglish(slide) {
+      return isEnglishText(slide.question) && isEnglishText(slide.choices.join(" "));
+    }
+
+    function buildQuestionSpokenText(slide, slideIdx) {
+      const qRaw = String(slide.question || "").trim();
+      if (qRaw) return qRaw;
+      return isSlideEnglish(slide) ? `Question ${slideIdx + 1}` : `សំណួរទី ${slideIdx + 1}`;
+    }
+
+    function buildChoiceSpokenText(slide, choiceIdx) {
+      const clean = String(slide.choices[choiceIdx] || "").trim();
+      if (!clean) return "";
+      if (isSlideEnglish(slide)) {
+        const enLetter = CHOICE_LETTERS[choiceIdx] || "A";
+        return `Option ${enLetter}. ${clean}`;
+      }
+      const khLetter = KHMER_TTS_LETTERS[choiceIdx] || "អេ";
+      return `${khLetter}៖ ${clean}`;
+    }
+
+    function buildAnswerSpokenText(slide) {
+      const idx = Math.max(0, Math.min(3, Number(slide.correctIndex) || 0));
+      const choiceVal = (slide.choices[idx] || "").trim();
+      if (isSlideEnglish(slide)) {
+        const enLetter = CHOICE_LETTERS[idx] || "A";
+        return choiceVal
+          ? `The correct answer is ${enLetter}. ${choiceVal}`
+          : `The correct answer is ${enLetter}`;
+      }
+      const khLetter = KHMER_TTS_LETTERS[idx] || "អេ";
+      return choiceVal
+        ? `ចម្លើយត្រឹមត្រូវគឺ ${khLetter}៖ ${choiceVal}`
+        : `ចម្លើយត្រឹមត្រូវគឺ ${khLetter}`;
+    }
+
+    function decodeBase64ToUint8Array(base64Str) {
+      const clean = base64Str.replace(/\s+/g, "");
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function wrapPcm24kAsRiffWav(pcmBytes, sampleRate = 24000) {
+      const channels = 1;
+      const bitsPerSample = 16;
+      const byteRate = (sampleRate * channels * bitsPerSample) / 8;
+      const blockAlign = (channels * bitsPerSample) / 8;
+      const dataLen = pcmBytes.byteLength;
+      const buffer = new ArrayBuffer(44 + dataLen);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataLen, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, channels, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, byteRate, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bitsPerSample, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataLen, true);
+
+      new Uint8Array(buffer, 44).set(pcmBytes);
+      return buffer;
+    }
+
+    // Synthesized WebAudio fallback buffer with gentle cadence tone so timing & MP4 audio track never fail on restricted WebViews
+    function buildBrowserSpeechFallbackBuffer(text, gender = "male") {
+      const ac = ensureAudioContext();
+      const rate = ac.sampleRate || 24000;
+      const dur = Math.max(1.8, Math.min(6.2, (text.length || 12) * 0.072));
+      const len = Math.floor(rate * dur);
+      const buf = ac.createBuffer(1, len, rate);
+      const data = buf.getChannelData(0);
+      const cueSamples = Math.min(len, Math.floor(rate * 0.14));
+      const freq = gender === "female" ? 587.33 : 392.0;
+      for (let i = 0; i < cueSamples; i++) {
+        const t = i / rate;
+        const env = Math.pow(1 - i / cueSamples, 2.4) * 0.08;
+        data[i] = Math.sin(2 * Math.PI * freq * t) * env;
+      }
+      return buf;
+    }
+
+    async function callGeminiSpeechEndpoint(apiKey, model, text, voiceName, langMode = "km") {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 22000);
+
+      const instruction = langMode === "en"
+        ? `Read aloud clearly and naturally in English: ${text}`
+        : `Read aloud clearly and naturally in Khmer language (ភាសាខ្មែរ): ${text}`;
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: instruction }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName }
+                }
+              }
+            }
+          })
+        });
+
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(json?.error?.message || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+
+        const parts = json?.candidates?.[0]?.content?.parts || [];
+        const audioPart = parts.find((p) => p?.inlineData?.data);
+        if (!audioPart) {
+          throw new Error(`Model ${model} មិនបានបញ្ជូនទិន្នន័យសំឡេងមកទេ`);
+        }
+
+        const mime = String(audioPart.inlineData.mimeType || "").toLowerCase();
+        const bytes = decodeBase64ToUint8Array(audioPart.inlineData.data);
+        const ac = ensureAudioContext();
+
+        let wavBuffer;
+        if (mime.includes("wav") || mime.includes("mp3") || mime.includes("ogg")) {
+          wavBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        } else {
+          const rateMatch = mime.match(/rate=(\d+)/);
+          const rate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+          wavBuffer = wrapPcm24kAsRiffWav(bytes, rate);
+        }
+
+        return await ac.decodeAudioData(wavBuffer.slice(0));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    async function synthesizeTTSByGender(text, gender = "male", langMode = "km") {
+      const cleanText = String(text || "").trim();
+      const lockedMaleVoice = maleVoiceSelect.value || "Puck";
+      const lockedFemaleVoice = femaleVoiceSelect.value || "Kore";
+      const geminiVoice = gender === "female" ? lockedFemaleVoice : lockedMaleVoice;
+      const selectedTtsModel = ttsModelSelect.value || TTS_MODEL_FALLBACK_ORDER[0];
+      const edgeVoice = langMode === "en"
+        ? (gender === "female" ? "en-US-JennyNeural" : "en-US-GuyNeural")
+        : (gender === "female" ? "km-KH-SreymomNeural" : "km-KH-PisethNeural");
+      const engineMode = voiceEngineSelect.value;
+
+      const cacheKey = `${engineMode}::${selectedTtsModel}::${langMode}::${gender}::${geminiVoice}::${cleanText}`;
+      if (ttsAudioCache.has(cacheKey)) {
+        return ttsAudioCache.get(cacheKey);
+      }
+
+      const useGemini = engineMode === "gemini" && apiKeyEntries.length > 0;
+
+      // Tier 1: Gemini AI TTS (selected model first, then fallback models & keys)
+      if (useGemini) {
+        const ttsModels = buildModelFallbackList(ttsModelSelect, TTS_MODEL_FALLBACK_ORDER);
+        let lastErr = null;
+        const totalKeys = apiKeyEntries.length;
+
+        for (let attempt = 0; attempt < totalKeys; attempt++) {
+          const idx = (activeKeyIndex + attempt) % totalKeys;
+          const entry = apiKeyEntries[idx];
+
+          for (const model of ttsModels) {
+            try {
+              const buffer = await callGeminiSpeechEndpoint(entry.key, model, cleanText, geminiVoice, langMode);
+              entry.status = "standby";
+              entry.note = "";
+              if (activeKeyIndex !== idx) {
+                activeKeyIndex = idx;
+              }
+              persistApiKeyStore();
+              hideError();
+
+              const result = {
+                buffer,
+                gender,
+                langMode,
+                label: `Gemini ${geminiVoice} (${gender === "female" ? "ស្រី" : "ប្រុស"})`
+              };
+              ttsAudioCache.set(cacheKey, result);
+              return result;
+            } catch (err) {
+              lastErr = err;
+              // A model-specific 400/404 should try the next model with this key.
+              // A bad/blocked/exhausted key should immediately rotate to another key.
+              if (isGeminiKeyFailure(err)) {
+                markGeminiKeyError(entry, err);
+                break;
+              }
+              continue;
+            }
+          }
+        }
+
+        showError("Gemini TTS មានបញ្ហា — ប្ដូរទៅ Edge/Browser TTS ដោយស្វ័យប្រវត្តិ", lastErr?.message || "");
+      }
+
+      // Tier 2: Edge TTS Endpoint
+      const baseUrl = (edgeUrlInput.value || "").trim().replace(/\/+$/, "");
+      if (baseUrl) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 9500);
+          const res = await fetch(`${baseUrl}/tts?text=${encodeURIComponent(cleanText)}&voice=${encodeURIComponent(edgeVoice)}`, {
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+
+          if (res.ok) {
+            const arr = await (await res.blob()).arrayBuffer();
+            const ac = ensureAudioContext();
+            const buffer = await ac.decodeAudioData(arr);
+            const result = {
+              buffer,
+              gender,
+              langMode,
+              label: `Edge TTS (${gender === "female" ? "ស្រី" : "ប្រុស"})`
+            };
+            ttsAudioCache.set(cacheKey, result);
+            return result;
+          }
+        } catch (_) {}
+      }
+
+      // Tier 3: Browser SpeechSynthesis + WebAudio fallback buffer
+      const fallbackResult = {
+        buffer: buildBrowserSpeechFallbackBuffer(cleanText, gender),
+        gender,
+        langMode,
+        label: `Browser TTS (${gender === "female" ? "ស្រី" : "ប្រុស"})`
+      };
+      ttsAudioCache.set(cacheKey, fallbackResult);
+      return fallbackResult;
+    }
+
+    function speakWithBrowserTTSAndWait(rawText, gender = "male", langMode = "km", fallbackMs = 2400) {
+      return new Promise((resolve) => {
+        if (abortRequested || !rawText) return resolve();
+
+        if (!("speechSynthesis" in window)) {
+          setTimeout(resolve, fallbackMs);
+          return;
+        }
+
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(safetyTimer);
+          resolve();
+        };
+
+        const safetyTimer = setTimeout(finish, Math.max(2500, fallbackMs + 1500));
+
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(rawText);
+          utter.lang = langMode === "en" ? "en-US" : "km-KH";
+          const voices = window.speechSynthesis.getVoices() || [];
+          const langPrefix = langMode === "en" ? "en" : "km";
+          const matchedVoices = voices.filter((v) => String(v.lang || "").toLowerCase().includes(langPrefix));
+          if (matchedVoices.length > 0) {
+            const target = matchedVoices.find((v) =>
+              gender === "female"
+                ? /sreymom|jenny|aria|female|woman|girl|samantha/i.test(v.name)
+                : /piseth|guy|davis|male|man|boy|daniel/i.test(v.name)
+            );
+            utter.voice = target || matchedVoices[0];
+          }
+          utter.pitch = gender === "female" ? 1.15 : 0.90;
+          utter.rate = 0.96;
+          utter.onend = finish;
+          utter.onerror = finish;
+          window.speechSynthesis.speak(utter);
+        } catch (_) {
+          setTimeout(finish, fallbackMs);
+        }
+      });
+    }
+
+    function playAudioBuffer(buffer, rawText, voiceLabel, gender = "male", langMode = "km", muteSpeaker = false) {
+      return new Promise((resolve) => {
+        if (abortRequested) return resolve();
+
+        const isBrowserFallback = String(voiceLabel || "").startsWith("Browser TTS");
+        if (isBrowserFallback) {
+          const estMs = buffer ? Math.round(buffer.duration * 1000) : 2400;
+          if (!muteSpeaker) {
+            speakWithBrowserTTSAndWait(rawText, gender, langMode, estMs).then(resolve);
+          } else {
+            setTimeout(resolve, estMs);
+          }
+          return;
+        }
+
+        try {
+          const ac = ensureAudioContext();
+          if (currentAudioSource) {
+            try { currentAudioSource.stop(); } catch (_) {}
+            currentAudioSource = null;
+          }
+
+          const src = ac.createBufferSource();
+          src.buffer = buffer;
+          if (!muteSpeaker) {
+            src.connect(ac.destination);
+          }
+          if (streamAudioDest) {
+            try { src.connect(streamAudioDest); } catch (_) {}
+          }
+          currentAudioSource = src;
+          src.onended = () => {
+            if (currentAudioSource === src) currentAudioSource = null;
+            resolve();
+          };
+          src.start(0);
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    // =========================================================================
+    // SYNTHESIZED COUNTDOWN TICK & 0s CHIME SOUND FOR LIVE PREVIEW & MP4 TRACK
+    // =========================================================================
+    function buildCountdownTickSamples(secNumber, sampleRate = 48000, durationSec = 1.0) {
+      const totalSamples = Math.max(1, Math.round(durationSec * sampleRate));
+      const out = new Float32Array(totalSamples);
+      if (!countdownSoundEnabled) return out;
+
+      // Crisp tick each second
+      const tickLenSec = 0.10;
+      const tickSamples = Math.min(totalSamples, Math.round(tickLenSec * sampleRate));
+      for (let i = 0; i < tickSamples; i++) {
+        const t = i / sampleRate;
+        const env = Math.pow(1 - i / tickSamples, 2.5) * 0.34;
+        const f1 = secNumber <= 1 ? 1046.5 : 880.0;
+        const f2 = secNumber <= 1 ? 1318.5 : 1174.66;
+        out[i] += (Math.sin(2 * Math.PI * f1 * t) + 0.25 * Math.sin(2 * Math.PI * f2 * t)) * env;
+      }
+
+      // Soft chime at 0s (end of the final countdown second)
+      if (secNumber <= 1 && durationSec >= 0.9) {
+        const chimeStart = Math.floor(0.72 * sampleRate);
+        const chimeSamples = Math.min(totalSamples - chimeStart, Math.round(0.26 * sampleRate));
+        for (let i = 0; i < chimeSamples; i++) {
+          const t = i / sampleRate;
+          const env = Math.pow(1 - i / chimeSamples, 2.0) * 0.28;
+          out[chimeStart + i] += (Math.sin(2 * Math.PI * 1318.51 * t) + 0.5 * Math.sin(2 * Math.PI * 1567.98 * t)) * env;
+        }
+      }
+
+      return out;
+    }
+
+    function playCountdownTickLive(secNumber, muteSpeaker = false) {
+      if (!countdownSoundEnabled || abortRequested) return;
+      try {
+        const ac = ensureAudioContext();
+        const rate = ac.sampleRate || 48000;
+        const samples = buildCountdownTickSamples(secNumber, rate, 1.0);
+        const buf = ac.createBuffer(1, samples.length, rate);
+        buf.getChannelData(0).set(samples);
+
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        if (!muteSpeaker) {
+          src.connect(ac.destination);
+        }
+        if (streamAudioDest) {
+          try { src.connect(streamAudioDest); } catch (_) {}
+        }
+        src.start(0);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // MULTI-TOPIC ANTI-DUPLICATE AUTO Q&A GENERATOR
+    // =========================================================================
+    function pickOfflineSampleBankByTopic(topicStr) {
+      const t = String(topicStr || "").trim().toLowerCase();
+      if (isEnglishTopic(t)) return SAMPLE_QA_BANKS.english;
+      if (t.includes("គីមី") || t.includes("chemistry")) return SAMPLE_QA_BANKS.chemistry;
+      return SAMPLE_QA_BANKS.khmer;
+    }
+
+    function pickFreshOfflineQuestions(topicStr, count) {
+      const bank = pickOfflineSampleBankByTopic(topicStr);
+      const unused = bank.filter((item) => !questionHistory.includes(item.question));
+      const pool = unused.length >= count ? [...unused] : [...bank];
+
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const isEn = isEnglishTopic(topicStr);
+      const items = [];
+      for (let i = 0; i < count; i++) {
+        const chosen = pool[i % pool.length];
+        const suffix = i >= pool.length ? (isEn ? ` (#${i + 1})` : ` (លេខ ${i + 1})`) : "";
+        items.push({
+          question: `${chosen.question}${suffix}`,
+          choices: [...chosen.choices],
+          correctIndex: chosen.correctIndex
+        });
+      }
+      recordQuestionHistory(items.map((x) => x.question));
+      return items;
+    }
+
+    async function generateAutoQAItems(topic, count) {
+      if (apiKeyEntries.length === 0) {
+        return { items: pickFreshOfflineQuestions(topic, count), source: "គំរូក្នុងកម្មវិធី" };
+      }
+
+      const recentHistory = questionHistory.slice(-60);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const isEn = isEnglishTopic(topic);
+
+      const prompt = isEn
+        ? `Random Seed: ${seed}
+Generate ${count} engaging multiple-choice English learning Q&A questions (Grammar, Vocabulary, Idioms, or Everyday English).
+Strict rules:
+1. Write all questions and 4 choices (A, B, C, D) in clear, natural English.
+2. Every question must be completely unique and NOT repeat any of these previously used questions:
+${recentHistory.length ? recentHistory.map((q, idx) => `${idx + 1}. ${q}`).join("\n") : "(None)"}
+3. Return ONLY a JSON Array where each object has:
+   - "question": string
+   - "choices": array of 4 strings [A, B, C, D]
+   - "correctIndex": integer 0, 1, 2, or 3.`
+        : `Random Seed: ${seed}
+បង្កើតសំណួរចម្លើយជ្រើសរើស (A, B, C, D) ចំនួន ${count} សំណួរ អំពីប្រធានបទ៖ "${topic}"។
+លក្ខខណ្ឌតឹងរ៉ឹង៖
+1. សំណួរ និងជម្រើសទាំង ៤ (A, B, C, D) ត្រូវតែសរសេរជា **ភាសាខ្មែរសុទ្ធ ១០០%** (ហាមប្រើអក្សរអង់គ្លេស ឬបកប្រែជាភាសាអង់គ្លេសនៅក្នុងសំណួរ និងជម្រើសជាដាច់ខាត)។
+2. សំណួរនីមួយៗត្រូវតែថ្មី និងមិនត្រូវជាន់គ្នាជាមួយសំណួរចាស់ៗទាំងនេះឡើយ៖
+${recentHistory.length ? recentHistory.map((q, idx) => `${idx + 1}. ${q}`).join("\n") : "(មិនទាន់មានសំណួរចាស់ទេ)"}
+3. ត្រឡប់មកវិញជា JSON Array តែប៉ុណ្ណោះ ដែលធាតុនីមួយៗមាន៖
+   - "question": សំណួរជាភាសាខ្មែរសុទ្ធ
+   - "choices": បញ្ជីជម្រើសជាភាសាខ្មែរសុទ្ធចំនួន ៤ ធាតុ [A, B, C, D]
+   - "correctIndex": លេខគត់ 0, 1, 2 ឬ 3 ដែលជាចម្លើយត្រឹមត្រូវ។`;
+
+      const models = buildModelFallbackList(qaModelSelect, QA_MODEL_FALLBACK_ORDER);
+      let lastErr = null;
+      const totalKeys = apiKeyEntries.length;
+
+      for (let attempt = 0; attempt < totalKeys; attempt++) {
+        const idx = (activeKeyIndex + attempt) % totalKeys;
+        const entry = apiKeyEntries[idx];
+
+        for (const model of models) {
+          audioStatusText.textContent = `✨ កំពុងបង្កើត ${count} សំណួរថ្មី (${topic} • ${model} • Key #${idx + 1})...`;
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(entry.key)}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                  temperature: 1.0,
+                  topP: 0.95,
+                  responseMimeType: "application/json"
+                }
+              })
+            });
+
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const err = new Error(json?.error?.message || `HTTP ${res.status}`);
+              err.status = res.status;
+              throw err;
+            }
+
+            const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+            const cleaned = raw.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+            const parsed = JSON.parse(cleaned);
+            if (!Array.isArray(parsed) || parsed.length === 0) {
+              throw new Error("ទិន្នន័យ JSON ពី Gemini មិនត្រឹមត្រូវ");
+            }
+
+            entry.status = "standby";
+            entry.note = "";
+            activeKeyIndex = idx;
+            persistApiKeyStore();
+            hideError();
+
+            const normalized = parsed.slice(0, count).map((obj, i) => {
+              const ch = Array.isArray(obj.choices)
+                ? [0, 1, 2, 3].map((k) => String(obj.choices[k] || (isEn ? `Option ${CHOICE_LETTERS[k]}` : `ជម្រើសទី ${k + 1}`)).trim())
+                : (isEn ? ["Option A", "Option B", "Option C", "Option D"] : ["ជម្រើសទី ១", "ជម្រើសទី ២", "ជម្រើសទី ៣", "ជម្រើសទី ៤"]);
+              const cIdx = Math.max(0, Math.min(3, Number(obj.correctIndex) || 0));
+              return {
+                question: String(obj.question || (isEn ? `Question ${i + 1}` : `សំណួរទី ${i + 1}`)).trim(),
+                choices: ch,
+                correctIndex: cIdx
+              };
+            });
+
+            recordQuestionHistory(normalized.map((x) => x.question));
+            return { items: normalized, source: `${model} • Key #${idx + 1}` };
+          } catch (err) {
+            lastErr = err;
+            // Keep this key and try the next model for model/request errors.
+            // Rotate keys only for authentication, permission, or quota failures.
+            if (isGeminiKeyFailure(err)) {
+              markGeminiKeyError(entry, err);
+              break;
+            }
+            continue;
+          }
+        }
+      }
+
+      showError("Gemini API មានបញ្ហា — ប្រើសំណួរគំរូថ្មីជំនួសជាបណ្ដោះអាសន្ន", lastErr?.message || "");
+      return { items: pickFreshOfflineQuestions(topic, count), source: "គំរូក្នុងកម្មវិធី" };
+    }
+
+    // =========================================================================
+    // HTML5 CANVAS RENDERER (FULL HD RESOLUTION, PROPORTIONAL SCALING & CLIP)
+    // =========================================================================
+    function applyPlatformRatio(ratioKey, shouldPersist = true) {
+      const preset = PLATFORM_RATIOS[ratioKey] || PLATFORM_RATIOS["9:16"];
+      currentRatioKey = ratioKey;
+      canvas.width = preset.width;
+      canvas.height = preset.height;
+      resolutionBadge.textContent = preset.label;
+
+      if (preset.wide) {
+        canvas.classList.add("wide-canvas");
+      } else {
+        canvas.classList.remove("wide-canvas");
+      }
+
+      document.querySelectorAll("#ratioButtonsGroup .ratio-btn").forEach((btn) => {
+        const active = btn.getAttribute("data-ratio") === ratioKey;
+        btn.className = active
+          ? "ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] leading-tight"
+          : "ratio-btn touch-btn flex-col py-1.5 px-1 rounded-lg bg-slate-900 text-slate-300 font-bold text-[11px] leading-tight border border-slate-800";
+      });
+
+      if (shouldPersist) saveSettings();
+      drawCanvasFrame();
+    }
+
+    function segmentKhmerGraphemes(text) {
+      if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+        try {
+          const seg = new Intl.Segmenter("km", { granularity: "grapheme" });
+          return Array.from(seg.segment(text), (s) => s.segment);
+        } catch (_) {}
+      }
+      return Array.from(text);
+    }
+
+    function wrapTextSafely(context, text, maxWidth) {
+      if (!text) return [];
+      const paragraphs = String(text).split(/\r?\n/);
+      const resultLines = [];
+
+      for (const para of paragraphs) {
+        if (!para.trim()) continue;
+        const tokens = para.split(/(\s+)/).filter((t) => t.length > 0);
+        let currentLine = "";
+
+        for (const token of tokens) {
+          const candidate = currentLine + token;
+          if (context.measureText(candidate).width <= maxWidth) {
+            currentLine = candidate;
+            continue;
+          }
+
+          if (currentLine.trim().length > 0) {
+            resultLines.push(currentLine.trim());
+            currentLine = "";
+          }
+
+          const cleanToken = token.trimStart();
+          if (!cleanToken) continue;
+
+          if (context.measureText(cleanToken).width <= maxWidth) {
+            currentLine = cleanToken;
+          } else {
+            const graphemes = segmentKhmerGraphemes(cleanToken);
+            let chunk = "";
+            for (const g of graphemes) {
+              if (context.measureText(chunk + g).width > maxWidth && chunk.length > 0) {
+                resultLines.push(chunk);
+                chunk = g;
+              } else {
+                chunk += g;
+              }
+            }
+            currentLine = chunk;
+          }
+        }
+
+        if (currentLine.trim().length > 0) {
+          resultLines.push(currentLine.trim());
+        }
+      }
+      return resultLines;
+    }
+
+    function autoFitTextInBox(context, text, maxBoxW, maxBoxH, startFontPx, minFontPx, weight = "700") {
+      let fontSize = startFontPx;
+      let lines = [];
+      let lineHeight = Math.round(fontSize * 1.42);
+
+      while (fontSize >= minFontPx) {
+        context.font = `${weight} ${fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+        lineHeight = Math.round(fontSize * 1.42);
+        lines = wrapTextSafely(context, text, maxBoxW);
+        if (lines.length * lineHeight <= maxBoxH) {
+          break;
+        }
+        fontSize -= 2;
+      }
+
+      context.font = `${weight} ${fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+      lineHeight = Math.round(fontSize * 1.42);
+      const maxAllowedLines = Math.max(1, Math.floor(maxBoxH / lineHeight));
+
+      if (lines.length > maxAllowedLines) {
+        lines = lines.slice(0, maxAllowedLines);
+        const last = lines[maxAllowedLines - 1];
+        lines[maxAllowedLines - 1] = last.length > 3 ? `${last.slice(0, -2)}…` : last;
+      }
+
+      return { fontSize, lineHeight, lines };
+    }
+
+    function drawRoundedRectPath(context, x, y, w, h, radius) {
+      const r = Math.min(radius, w / 2, h / 2);
+      context.beginPath();
+      context.moveTo(x + r, y);
+      context.arcTo(x + w, y, x + w, y + h, r);
+      context.arcTo(x + w, y + h, x, y + h, r);
+      context.arcTo(x, y + h, x, y, r);
+      context.arcTo(x, y, x + w, y, r);
+      context.closePath();
+    }
+
+    function drawCanvasFrame(targetCtx = ctx, targetW = canvas.width, targetH = canvas.height) {
+      const slide = slides[activeSlideIdx] || slides[0];
+      const theme = CANVAS_THEMES[themePresetSelect.value] || CANVAS_THEMES.midnightNavy;
+      const preset = PLATFORM_RATIOS[currentRatioKey] || PLATFORM_RATIOS["9:16"];
+      const W = targetW;
+      const H = targetH;
+      const s = Math.min(W, H) / 1080;
+      const isWide = preset.wide;
+      const gridCols = preset.gridCols;
+
+      const bgGrad = targetCtx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, theme.bgStart);
+      bgGrad.addColorStop(1, theme.bgEnd);
+      targetCtx.fillStyle = bgGrad;
+      targetCtx.fillRect(0, 0, W, H);
+
+      targetCtx.save();
+      targetCtx.fillStyle = theme.accent;
+      targetCtx.globalAlpha = 0.08;
+      targetCtx.beginPath();
+      targetCtx.arc(W * 0.85, H * 0.14, Math.min(W, H) * 0.34, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.beginPath();
+      targetCtx.arc(W * 0.15, H * 0.88, Math.min(W, H) * 0.28, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.restore();
+
+      const marginX = Math.round(W * (isWide ? 0.045 : 0.055));
+      const marginY = Math.round(H * 0.032);
+      const contentW = W - marginX * 2;
+      const footerCopyrightH = Math.round(34 * s);
+
+      // Top-Left Slide Pill ('សំណួរ 1 / N') & Top-Right Watermark ('YEOM BROS')
+      const currentNum = isBusy ? canvasAnim.slidePos : activeSlideIdx + 1;
+      const totalNum = isBusy ? canvasAnim.slideTotal : slides.length;
+      const counterText = `សំណួរ ${currentNum} / ${totalNum}`;
+      const metaFontPx = Math.round((isWide ? 28 : 30) * s);
+
+      targetCtx.font = `800 ${metaFontPx}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+      const pillW = Math.min(contentW * 0.44, targetCtx.measureText(counterText).width + Math.round(42 * s));
+      const pillH = Math.round(52 * s);
+
+      targetCtx.fillStyle = "rgba(9, 12, 20, 0.8)";
+      targetCtx.strokeStyle = theme.accent;
+      targetCtx.lineWidth = Math.max(2, 2.5 * s);
+      drawRoundedRectPath(targetCtx, marginX, marginY, pillW, pillH, pillH / 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = theme.accent;
+      targetCtx.textAlign = "left";
+      targetCtx.textBaseline = "middle";
+      targetCtx.fillText(counterText, marginX + Math.round(21 * s), marginY + pillH / 2 + 1);
+
+      const wmText = (watermarkInput.value || "YEOM BROS").trim() || "YEOM BROS";
+      targetCtx.fillStyle = "rgba(248, 250, 252, 0.72)";
+      targetCtx.textAlign = "right";
+      targetCtx.fillText(wmText, W - marginX, marginY + pillH / 2 + 1, contentW * 0.45);
+
+      // Top-Center Golden Badge Header: 'សំណួរ' (strictly spelled 'សំណួរ')
+      const rawTitle = (mainTitleInput.value || "សំណួរ").trim();
+      const mainTitle = (!rawTitle || rawTitle === "សំនួរ") ? "សំណួរ" : rawTitle;
+      const mainTitleFontPx = Math.round((isWide ? 46 : 56) * s);
+      const titleBoxH = mainTitleFontPx + Math.round(26 * s);
+      const titleCenterY = marginY + pillH + Math.round((isWide ? 34 : 48) * s);
+
+      targetCtx.save();
+      targetCtx.font = `800 ${mainTitleFontPx}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+      const titleBoxW = Math.min(contentW * 0.72, targetCtx.measureText(mainTitle).width + Math.round(92 * s));
+
+      targetCtx.fillStyle = "rgba(9, 12, 20, 0.88)";
+      targetCtx.strokeStyle = theme.accent;
+      targetCtx.lineWidth = Math.max(2, 3.5 * s);
+      drawRoundedRectPath(targetCtx, (W - titleBoxW) / 2, titleCenterY - titleBoxH / 2, titleBoxW, titleBoxH, titleBoxH / 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = "#ffffff";
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.fillText(mainTitle, W / 2, titleCenterY + 2, titleBoxW - Math.round(28 * s));
+      targetCtx.restore();
+
+      // Question Card Box
+      let cursorY = titleCenterY + titleBoxH / 2 + Math.round((isWide ? 22 : 30) * s);
+      const remainingH = H - cursorY - marginY - footerCopyrightH;
+      const qMaxH = Math.round(remainingH * (isWide ? 0.28 : 0.23));
+      const qPadX = Math.round(34 * s);
+      const qPadY = Math.round(24 * s);
+      const isSpeakingQuestion = canvasAnim.stage === "question";
+
+      const qFitted = autoFitTextInBox(
+        targetCtx,
+        slide.question || "សូមវាយបញ្ចូលសំណួរ...",
+        contentW - qPadX * 2,
+        qMaxH - qPadY * 2,
+        Math.round((isWide ? 40 : 46) * s),
+        Math.round(24 * s),
+        "700"
+      );
+
+      const qBoxH = Math.max(Math.round(120 * s), Math.min(qMaxH, qFitted.lines.length * qFitted.lineHeight + qPadY * 2));
+
+      targetCtx.save();
+      if (isSpeakingQuestion) {
+        targetCtx.shadowColor = theme.speakingBorder;
+        targetCtx.shadowBlur = 28 * s;
+      }
+      targetCtx.fillStyle = theme.qCardBg;
+      targetCtx.strokeStyle = isSpeakingQuestion ? theme.speakingBorder : theme.qCardBorder;
+      targetCtx.lineWidth = (isSpeakingQuestion ? 5.5 : 4) * s;
+      drawRoundedRectPath(targetCtx, marginX, cursorY, contentW, qBoxH, Math.round(26 * s));
+      targetCtx.fill();
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      targetCtx.save();
+      drawRoundedRectPath(targetCtx, marginX + 6 * s, cursorY + 6 * s, contentW - 12 * s, qBoxH - 12 * s, Math.round(20 * s));
+      targetCtx.clip();
+      targetCtx.fillStyle = "#ffffff";
+      targetCtx.font = `700 ${qFitted.fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+      targetCtx.textAlign = "left";
+      targetCtx.textBaseline = "top";
+      const qBlockH = qFitted.lines.length * qFitted.lineHeight;
+      const qStartY = cursorY + Math.max(qPadY, (qBoxH - qBlockH) / 2);
+      qFitted.lines.forEach((line, i) => {
+        targetCtx.fillText(line, marginX + qPadX, qStartY + i * qFitted.lineHeight);
+      });
+      targetCtx.restore();
+
+      cursorY += qBoxH + Math.round((isWide ? 16 : 22) * s);
+
+      // Directly below Question Card: Crisp Divider Label Bar 'ជ្រើសរើសចម្លើយ'
+      const subHeaderFontPx = Math.round((isWide ? 28 : 32) * s);
+      const subHeaderH = subHeaderFontPx + Math.round(20 * s);
+      targetCtx.save();
+      targetCtx.font = `800 ${subHeaderFontPx}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+      const subHeaderW = Math.min(contentW, targetCtx.measureText(CHOICE_SECTION_LABEL).width + Math.round(64 * s));
+      const subHeaderX = (W - subHeaderW) / 2;
+
+      targetCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      targetCtx.strokeStyle = "rgba(148, 163, 184, 0.38)";
+      targetCtx.lineWidth = Math.max(1.5, 2 * s);
+      drawRoundedRectPath(targetCtx, subHeaderX, cursorY, subHeaderW, subHeaderH, subHeaderH / 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = "#e2e8f0";
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.fillText(CHOICE_SECTION_LABEL, W / 2, cursorY + subHeaderH / 2 + 1, subHeaderW - Math.round(24 * s));
+      targetCtx.restore();
+
+      cursorY += subHeaderH + Math.round((isWide ? 16 : 22) * s);
+
+      // 4 Proportional Choice Cards ('A:', 'B:', 'C:', 'D:')
+      const isRevealPhase = canvasAnim.stage === "answer" || !isBusy;
+      const timerAreaH = canvasAnim.stage === "countdown" ? Math.round((isWide ? 116 : 150) * s) : Math.round((isWide ? 14 : 24) * s);
+      const availableLowerH = Math.max(Math.round(160 * s), H - cursorY - marginY - footerCopyrightH - timerAreaH);
+
+      const gap = Math.round((isWide ? 16 : 20) * s);
+      const rows = gridCols === 2 ? 2 : 4;
+      const boxW = gridCols === 2 ? Math.floor((contentW - gap) / 2) : contentW;
+
+      const idealBoxH = Math.round((isWide ? 114 : (currentRatioKey === "1:1" ? 126 : 132)) * s);
+      const maxFitBoxH = Math.floor((availableLowerH - gap * (rows - 1)) / rows);
+      const boxH = Math.max(Math.round(76 * s), Math.min(idealBoxH, maxFitBoxH));
+
+      const totalStackH = rows * boxH + (rows - 1) * gap;
+      const stackOffsetY = Math.max(0, Math.floor((availableLowerH - totalStackH) * 0.18));
+      const stackStartY = cursorY + stackOffsetY;
+
+      for (let i = 0; i < 4; i++) {
+        const col = gridCols === 2 ? i % 2 : 0;
+        const row = gridCols === 2 ? Math.floor(i / 2) : i;
+        const bx = marginX + col * (boxW + gap);
+        const by = stackStartY + row * (boxH + gap);
+
+        const isSpeakingThis = canvasAnim.stage === "choices" && canvasAnim.activeChoiceIdx === i;
+        const isCorrectThis = isRevealPhase && i === slide.correctIndex;
+        const choiceText = (slide.choices[i] || "").trim() || "—";
+        const prefixLabel = `${CHOICE_LETTERS[i]}: `;
+
+        targetCtx.save();
+        const cardGrad = targetCtx.createLinearGradient(bx, by, bx, by + boxH);
+        if (isSpeakingThis) {
+          targetCtx.shadowColor = theme.speakingBorder;
+          targetCtx.shadowBlur = 26 * s;
+          cardGrad.addColorStop(0, "rgba(56, 189, 248, 0.34)");
+          cardGrad.addColorStop(1, "rgba(30, 58, 138, 0.44)");
+          targetCtx.fillStyle = cardGrad;
+          targetCtx.strokeStyle = theme.speakingBorder;
+          targetCtx.lineWidth = 4.5 * s;
+        } else if (isCorrectThis) {
+          targetCtx.shadowColor = theme.correctBorder;
+          targetCtx.shadowBlur = 24 * s;
+          cardGrad.addColorStop(0, "rgba(16, 185, 129, 0.38)");
+          cardGrad.addColorStop(1, "rgba(6, 78, 59, 0.50)");
+          targetCtx.fillStyle = cardGrad;
+          targetCtx.strokeStyle = theme.correctBorder;
+          targetCtx.lineWidth = 4.5 * s;
+        } else {
+          cardGrad.addColorStop(0, "rgba(26, 34, 54, 0.94)");
+          cardGrad.addColorStop(1, "rgba(15, 20, 34, 0.96)");
+          targetCtx.fillStyle = cardGrad;
+          targetCtx.strokeStyle = theme.choiceBorder;
+          targetCtx.lineWidth = 3 * s;
+        }
+
+        drawRoundedRectPath(targetCtx, bx, by, boxW, boxH, Math.round(22 * s));
+        targetCtx.fill();
+        targetCtx.stroke();
+        targetCtx.restore();
+
+        const cPadX = Math.round(30 * s);
+        let rightReserve = cPadX;
+
+        if (isSpeakingThis) {
+          rightReserve = Math.round(70 * s);
+          targetCtx.save();
+          targetCtx.fillStyle = theme.speakingBorder;
+          targetCtx.font = `800 ${Math.round(30 * s)}px "Inter", sans-serif`;
+          targetCtx.textAlign = "right";
+          targetCtx.textBaseline = "middle";
+          targetCtx.fillText("🔊", bx + boxW - Math.round(24 * s), by + boxH / 2 + 1);
+          targetCtx.restore();
+        } else if (isCorrectThis) {
+          const checkSize = Math.round(42 * s);
+          const checkX = bx + boxW - Math.round(24 * s) - checkSize;
+          const checkY = by + (boxH - checkSize) / 2;
+          rightReserve = checkSize + Math.round(40 * s);
+
+          targetCtx.save();
+          targetCtx.fillStyle = theme.correctBorder;
+          drawRoundedRectPath(targetCtx, checkX, checkY, checkSize, checkSize, Math.round(12 * s));
+          targetCtx.fill();
+
+          targetCtx.fillStyle = "#062016";
+          targetCtx.font = `800 ${Math.round(26 * s)}px "Inter", sans-serif`;
+          targetCtx.textAlign = "center";
+          targetCtx.textBaseline = "middle";
+          targetCtx.fillText("✓", checkX + checkSize / 2, checkY + checkSize / 2 + 1);
+          targetCtx.restore();
+        }
+
+        const fullChoiceLine = `${prefixLabel}${choiceText}`;
+        const targetChoiceFont = Math.min(qFitted.fontSize, Math.round((isWide ? 38 : 42) * s));
+        const textMaxW = Math.max(Math.round(90 * s), boxW - cPadX - rightReserve);
+        const textMaxH = Math.max(Math.round(36 * s), boxH - Math.round(18 * s));
+
+        const cFitted = autoFitTextInBox(
+          targetCtx,
+          fullChoiceLine,
+          textMaxW,
+          textMaxH,
+          targetChoiceFont,
+          Math.round(22 * s),
+          "700"
+        );
+
+        targetCtx.save();
+        drawRoundedRectPath(targetCtx, bx + 6 * s, by + 6 * s, boxW - 12 * s, boxH - 12 * s, Math.round(16 * s));
+        targetCtx.clip();
+
+        targetCtx.font = `700 ${cFitted.fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+        targetCtx.textAlign = "left";
+        targetCtx.textBaseline = "top";
+        const cBlockH = cFitted.lines.length * cFitted.lineHeight;
+        const cStartY = by + Math.max(Math.round(9 * s), (boxH - cBlockH) / 2);
+
+        cFitted.lines.forEach((line, li) => {
+          const lineY = cStartY + li * cFitted.lineHeight;
+          if (li === 0 && line.startsWith(prefixLabel)) {
+            targetCtx.font = `800 ${cFitted.fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+            targetCtx.fillStyle = isSpeakingThis
+              ? theme.speakingBorder
+              : (isCorrectThis ? "#6ee7b7" : theme.accent);
+            targetCtx.fillText(prefixLabel, bx + cPadX, lineY);
+
+            const prefixW = targetCtx.measureText(prefixLabel).width;
+            targetCtx.font = `700 ${cFitted.fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+            targetCtx.fillStyle = isSpeakingThis
+              ? "#ffffff"
+              : (isCorrectThis ? theme.correctText : "#f8fafc");
+            targetCtx.fillText(line.slice(prefixLabel.length), bx + cPadX + prefixW, lineY);
+          } else {
+            targetCtx.font = `700 ${cFitted.fontSize}px "Kantumruy Pro", "Noto Sans Khmer", "Inter", system-ui, sans-serif`;
+            targetCtx.fillStyle = isSpeakingThis
+              ? "#ffffff"
+              : (isCorrectThis ? theme.correctText : "#f8fafc");
+            targetCtx.fillText(line, bx + cPadX, lineY);
+          }
+        });
+        targetCtx.restore();
+      }
+
+      // Bottom Visual Countdown Bar & Timer Pill
+      if (canvasAnim.stage === "countdown") {
+        const barW = Math.min(contentW * 0.78, Math.round(620 * s));
+        const barH = Math.round(52 * s);
+        const barX = (W - barW) / 2;
+        const barY = H - marginY - footerCopyrightH - barH - Math.round(8 * s);
+
+        targetCtx.save();
+        targetCtx.fillStyle = "rgba(9, 12, 20, 0.9)";
+        targetCtx.strokeStyle = theme.accent;
+        targetCtx.lineWidth = Math.max(2, 3 * s);
+        drawRoundedRectPath(targetCtx, barX, barY, barW, barH, barH / 2);
+        targetCtx.fill();
+        targetCtx.stroke();
+
+        const fraction = canvasAnim.countdownMax > 0
+          ? Math.max(0, Math.min(1, canvasAnim.countdownLeft / canvasAnim.countdownMax))
+          : 0;
+        const innerPad = Math.round(6 * s);
+        const fillW = Math.max(0, (barW - innerPad * 2) * fraction);
+        if (fillW > 4) {
+          targetCtx.fillStyle = theme.accent;
+          targetCtx.globalAlpha = 0.28;
+          drawRoundedRectPath(targetCtx, barX + innerPad, barY + innerPad, fillW, barH - innerPad * 2, (barH - innerPad * 2) / 2);
+          targetCtx.fill();
+          targetCtx.globalAlpha = 1;
+        }
+
+        targetCtx.fillStyle = "#ffffff";
+        targetCtx.font = `800 ${Math.round(28 * s)}px "Kantumruy Pro", "Inter", sans-serif`;
+        targetCtx.textAlign = "center";
+        targetCtx.textBaseline = "middle";
+        targetCtx.fillText(`⏳ ${Math.ceil(canvasAnim.countdownLeft)}s`, W / 2, barY + barH / 2 + 1);
+        targetCtx.restore();
+      }
+
+      // Subtle Canvas Footer: 'Copyright by : YEOM BROS'
+      targetCtx.save();
+      targetCtx.fillStyle = "rgba(248, 250, 252, 0.45)";
+      targetCtx.font = `600 ${Math.round(20 * s)}px "Inter", sans-serif`;
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "bottom";
+      targetCtx.fillText("Copyright by : YEOM BROS", W / 2, H - Math.round(14 * s));
+      targetCtx.restore();
+    }
+
+    // =========================================================================
+    // EDITABLE Q&A CARDS LIST RENDERING & INTERACTION
+    // =========================================================================
+    function isSlideAudioReady(s) {
+      if (!s || !s.qAudio || !s.aAudio) return false;
+      if (readChoicesEnabled) {
+        for (let i = 0; i < 4; i++) {
+          if ((s.choices[i] || "").trim() && !s.choiceAudios[i]) return false;
+        }
+      }
+      return true;
+    }
+
+    function updateAllAudiosSummary() {
+      const readySlides = slides.filter((s) => isSlideAudioReady(s)).length;
+      const totalSlides = slides.length;
+      allAudiosSummaryBadge.textContent = `${readySlides}/${totalSlides} សំណួររួចរាល់`;
+      allAudiosSummaryBadge.className = readySlides === totalSlides && totalSlides > 0
+        ? "text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+        : "text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0a0e17] text-slate-300 border border-slate-700";
+
+      generateAllAudiosBtn.textContent = readySlides === totalSlides && totalSlides > 0
+        ? `✅ មានសំឡេងគ្រប់ ${totalSlides} សំណួររួចរាល់ (ចុចបង្កើតម្ដងទៀត)`
+        : `🔊 បង្កើតសំឡេងគ្រប់ Q&A ទាំងអស់ (Generate All Audios)`;
+    }
+
+    function renderQACardsList() {
+      totalSlidesCountLabel.textContent = String(slides.length);
+      qaCardsListContainer.innerHTML = "";
+
+      slides.forEach((s, idx) => {
+        const isSelected = idx === activeSlideIdx;
+        const audioReady = isSlideAudioReady(s);
+
+        const card = document.createElement("article");
+        card.className = isSelected
+          ? "rounded-2xl bg-[#0a0e17] border-2 border-amber-400/85 p-3 sm:p-3.5 space-y-2.5 shadow-lg transition-colors"
+          : "rounded-2xl bg-[#0a0e17] border border-slate-800 hover:border-slate-700 p-3 sm:p-3.5 space-y-2.5 transition-colors";
+
+        const badgeHtml = audioReady
+          ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✅ មានសំឡេងរួចរាល់</span>`
+          : `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-900 text-slate-400 border border-slate-700">⏳ មិនទាន់មានសំឡេង</span>`;
+
+        const choicesHtml = [0, 1, 2, 3].map((ci) => {
+          const isCorr = s.correctIndex === ci;
+          const letterPillClass = isCorr
+            ? "touch-btn px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-xs shrink-0"
+            : "touch-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs shrink-0";
+          const wrapClass = isCorr
+            ? "flex items-center gap-1.5 rounded-xl bg-emerald-950/25 border border-emerald-500/60 p-1.5"
+            : "flex items-center gap-1.5 rounded-xl bg-[#131a2a] border border-slate-800 p-1.5 focus-within:border-blue-400";
+
+          return `
+            <div class="${wrapClass}">
+              <button type="button" data-card-action="setCorrect" data-idx="${idx}" data-choice="${ci}" class="${letterPillClass}" title="ចុចកំណត់ ${CHOICE_LETTERS[ci]} ជាចម្លើយត្រឹមត្រូវ">
+                ${isCorr ? "✓ " : ""}${CHOICE_LETTERS[ci]} (${KHMER_SPOKEN_LETTERS[ci]})
+              </button>
+              <input type="text" data-card-field="choice" data-idx="${idx}" data-choice="${ci}" value="${escapeHtmlAttr(s.choices[ci] || "")}" placeholder="ជម្រើស ${CHOICE_LETTERS[ci]}..." class="w-full bg-transparent text-white outline-none px-1 text-sm" />
+            </div>
+          `;
+        }).join("");
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" data-card-action="select" data-idx="${idx}" class="touch-btn px-2.5 py-1 rounded-lg ${isSelected ? "bg-amber-400 text-slate-950 font-extrabold" : "bg-slate-800 text-amber-300 font-bold"} text-xs">
+                ${isSelected ? "👁️ កំពុងបង្ហាញ #" : "សំណួរ #"}${idx + 1}
+              </button>
+              ${badgeHtml}
+            </div>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-card-action="moveUp" data-idx="${idx}" ${idx === 0 ? "disabled" : ""} title="រំកិលឡើងលើ" class="touch-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">↑</button>
+              <button type="button" data-card-action="moveDown" data-idx="${idx}" ${idx === slides.length - 1 ? "disabled" : ""} title="រំកិលចុះក្រោម" class="touch-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">↓</button>
+              <button type="button" data-card-action="pasteQ" data-idx="${idx}" title="Paste សំណួរ" class="touch-btn px-2 py-1 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/40 text-blue-300 text-[11px] font-bold">📋 Paste</button>
+              <button type="button" data-card-action="clearSlide" data-idx="${idx}" title="សម្អាតសំណួរនេះ" class="touch-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold">🧹 Clear</button>
+              <button type="button" data-card-action="deleteSlide" data-idx="${idx}" title="លុបសំណួរនេះ" class="touch-btn px-2 py-1 rounded-lg bg-red-950/70 hover:bg-red-900 border border-red-800/70 text-red-300 text-xs font-bold">🗑️</button>
+            </div>
+          </div>
+
+          <div>
+            <textarea rows="2" data-card-field="question" data-idx="${idx}" placeholder="វាយបញ្ចូលសំណួរទី ${idx + 1} នៅទីនេះ (អានដោយសំឡេងប្រុស Male TTS)..." class="w-full rounded-xl bg-[#131a2a] border border-slate-800 focus:border-amber-400 p-2.5 text-white outline-none">${escapeHtmlText(s.question || "")}</textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${choicesHtml}
+          </div>
+        `;
+
+        qaCardsListContainer.appendChild(card);
+      });
+
+      makeVideoBtn.textContent = `🎬 Make Video (បង្កើតវីដេអូទាំងអស់ ${slides.length} សំណួរ .MP4)`;
+      updateAllAudiosSummary();
+    }
+
+    function escapeHtmlAttr(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function escapeHtmlText(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function selectSlide(idx, reRenderList = true) {
+      activeSlideIdx = Math.max(0, Math.min(idx, slides.length - 1));
+      if (reRenderList) renderQACardsList();
+      drawCanvasFrame();
+    }
+
+    function clearAllSlideAudioBuffers() {
+      ttsAudioCache.clear();
+      for (const s of slides) {
+        s.qAudio = null;
+        s.qVoiceLabel = "";
+        s.choiceAudios = [null, null, null, null];
+        s.choiceVoiceLabels = ["", "", "", ""];
+        s.aAudio = null;
+        s.aVoiceLabel = "";
+      }
+      renderQACardsList();
+    }
+
+    // =========================================================================
+    // AUDIO SYNTHESIS PIPELINE & 'GENERATE ALL AUDIOS'
+    // =========================================================================
+    async function ensureSlideAudios(slideIdx, progressCallback = null) {
+      const s = slides[slideIdx];
+      if (!s) return;
+
+      const langMode = isSlideEnglish(s) ? "en" : "km";
+
+      if (!s.qAudio) {
+        const qText = buildQuestionSpokenText(s, slideIdx);
+        if (progressCallback) progressCallback(`👨 កំពុងបង្កើតសំឡេងសំណួរទី ${slideIdx + 1}/${slides.length}...`);
+        const resQ = await synthesizeTTSByGender(qText, "male", langMode);
+        s.qAudio = resQ.buffer;
+        s.qVoiceLabel = resQ.label;
+      }
+
+      if (readChoicesEnabled) {
+        for (let i = 0; i < 4; i++) {
+          if (abortRequested) return;
+          const rawChoice = (s.choices[i] || "").trim();
+          if (rawChoice && !s.choiceAudios[i]) {
+            const spokenChoice = buildChoiceSpokenText(s, i);
+            const labelLetter = langMode === "en" ? CHOICE_LETTERS[i] : KHMER_SPOKEN_LETTERS[i];
+            if (progressCallback) progressCallback(`👨 កំពុងបង្កើតសំឡេងជម្រើស ${labelLetter} (${slideIdx + 1}/${slides.length})...`);
+            const resC = await synthesizeTTSByGender(spokenChoice, "male", langMode);
+            s.choiceAudios[i] = resC.buffer;
+            s.choiceVoiceLabels[i] = resC.label;
+          }
+        }
+      }
+
+      if (!s.aAudio && !abortRequested) {
+        const spokenAns = buildAnswerSpokenText(s);
+        if (progressCallback) progressCallback(`👩 កំពុងបង្កើតសំឡេងចម្លើយសំណួរទី ${slideIdx + 1}/${slides.length}...`);
+        const resA = await synthesizeTTSByGender(spokenAns, "female", langMode);
+        s.aAudio = resA.buffer;
+        s.aVoiceLabel = resA.label;
+      }
+
+      renderQACardsList();
+    }
+
+    async function ensureAllSlidesHaveAudio() {
+      const total = slides.length;
+      for (let i = 0; i < total; i++) {
+        if (abortRequested) return false;
+        const pct = Math.round(((i + 1) / total) * 100);
+        await ensureSlideAudios(i, (msg) => {
+          audioStatusText.textContent = msg;
+          audioProgressBar.style.width = `${pct}%`;
+          audioProgressPercent.textContent = `${pct}%`;
+        });
+      }
+      return !abortRequested;
+    }
+
+    async function handleGenerateAllAudiosClick() {
+      if (isBusy) return;
+      ensureAudioContext();
+
+      isBusy = true;
+      abortRequested = false;
+      generateAllAudiosBtn.disabled = true;
+      makeVideoBtn.disabled = true;
+      previewCurrentBtn.disabled = true;
+      previewAllBtn.disabled = true;
+      autoGenerateBtn.disabled = true;
+      stopPreviewBtn.classList.remove("hidden");
+
+      audioProgressBar.style.width = "4%";
+      audioProgressPercent.textContent = "4%";
+
+      try {
+        const ok = await ensureAllSlidesHaveAudio();
+        if (ok && !abortRequested) {
+          audioProgressBar.style.width = "100%";
+          audioProgressPercent.textContent = "100%";
+          audioStatusText.textContent = `✅ បានបង្កើតសំឡេងគ្រប់ ${slides.length} សំណួររួចរាល់ 100%!`;
+          showToast(`✅ បានបង្កើតសំឡេងគ្រប់ ${slides.length} Q&A រួចរាល់!`);
+        } else {
+          audioStatusText.textContent = "⏹️ បានបញ្ឈប់ការបង្កើតសំឡេង";
+        }
+      } catch (err) {
+        showError("មានបញ្ហាក្នុងការបង្កើតសំឡេងទាំងអស់", err.message || String(err));
+      } finally {
+        resetRunControls();
+      }
+    }
+
+    // =========================================================================
+    // MAKE & SAVE VIDEO (.MP4 MUXER + WEBCODECS + MEDIARECORDER FALLBACK)
+    // =========================================================================
+    function waitFrameMs(ms) {
+      return new Promise((resolve) => {
+        const start = performance.now();
+        const loop = (now) => {
+          if (abortRequested || now - start >= ms) resolve();
+          else requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      });
+    }
+
+    function resampleMonoTo48k(audioBuffer, targetRate = 48000) {
+      const srcRate = audioBuffer.sampleRate;
+      const src = audioBuffer.getChannelData(0);
+      const len = Math.ceil((src.length / srcRate) * targetRate);
+      const out = new Float32Array(len);
+      const ratio = srcRate / targetRate;
+      for (let i = 0; i < len; i++) {
+        out[i] = src[Math.min(src.length - 1, Math.floor(i * ratio))];
+      }
+      return out;
+    }
+
+    async function tryWebCodecsMp4Mux(waitSec, expDims) {
+      if (typeof VideoEncoder === "undefined" || typeof AudioEncoder === "undefined") {
+        return null;
+      }
+
+      const MuxerGlobal = window.Mp4Muxer;
+      if (!MuxerGlobal || !MuxerGlobal.Muxer || !MuxerGlobal.ArrayBufferTarget) {
+        return null;
+      }
+
+      const encW = expDims.width;
+      const encH = expDims.height;
+      const sampleRate = 48000;
+      const fps = expDims.fps;
+      const bitrate = expDims.bitrate;
+
+      const vCheck = await VideoEncoder.isConfigSupported({
+        codec: "avc1.42001f",
+        width: encW,
+        height: encH,
+        bitrate,
+        framerate: fps
+      }).catch(() => ({ supported: false }));
+
+      const aCheck = await AudioEncoder.isConfigSupported({
+        codec: "mp4a.40.2",
+        numberOfChannels: 1,
+        sampleRate,
+        bitrate: 128_000
+      }).catch(() => ({ supported: false }));
+
+      if (!vCheck.supported || !aCheck.supported) return null;
+
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = encW;
+      offCanvas.height = encH;
+      const offCtx = offCanvas.getContext("2d");
+
+      const target = new MuxerGlobal.ArrayBufferTarget();
+      const muxer = new MuxerGlobal.Muxer({
+        target,
+        video: { codec: "avc", width: encW, height: encH },
+        audio: { codec: "aac", numberOfChannels: 1, sampleRate },
+        fastStart: "in-memory"
+      });
+
+      const videoEncoder = new VideoEncoder({
+        output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+        error: (e) => { throw e; }
+      });
+      videoEncoder.configure({
+        codec: "avc1.42001f",
+        width: encW,
+        height: encH,
+        bitrate,
+        framerate: fps
+      });
+
+      const audioEncoder = new AudioEncoder({
+        output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+        error: (e) => { throw e; }
+      });
+      audioEncoder.configure({
+        codec: "mp4a.40.2",
+        numberOfChannels: 1,
+        sampleRate,
+        bitrate: 128_000
+      });
+
+      let elapsedSec = 0;
+      let frameIdx = 0;
+      const total = slides.length;
+
+      function syncRenderBothCanvases() {
+        drawCanvasFrame(ctx, canvas.width, canvas.height);
+        drawCanvasFrame(offCtx, encW, encH);
+      }
+
+      async function encodeBlock(durSec, audioFloats) {
+        const frames = Math.max(1, Math.round(durSec * fps));
+        const realDur = frames / fps;
+
+        for (let f = 0; f < frames; f++) {
+          if (abortRequested) return;
+          const ts = Math.round((elapsedSec + f / fps) * 1_000_000);
+          const dur = Math.round((1 / fps) * 1_000_000);
+          const vf = new VideoFrame(offCanvas, { timestamp: ts, duration: dur });
+          videoEncoder.encode(vf, { keyFrame: frameIdx % fps === 0 });
+          vf.close();
+          frameIdx++;
+          if (f % 8 === 0) await new Promise((r) => setTimeout(r, 0));
+        }
+
+        const totalSamples = Math.round(realDur * sampleRate);
+        const pcm = new Float32Array(totalSamples);
+        if (audioFloats && audioFloats.length > 0) {
+          pcm.set(audioFloats.subarray(0, Math.min(totalSamples, audioFloats.length)));
+        }
+
+        const step = 1024;
+        for (let off = 0; off < totalSamples; off += step) {
+          const slice = pcm.subarray(off, Math.min(totalSamples, off + step));
+          const ts = Math.round((elapsedSec + off / sampleRate) * 1_000_000);
+          const ad = new AudioData({
+            format: "f32",
+            sampleRate,
+            numberOfFrames: slice.length,
+            numberOfChannels: 1,
+            timestamp: ts,
+            data: slice
+          });
+          audioEncoder.encode(ad);
+          ad.close();
+        }
+
+        elapsedSec += realDur;
+      }
+
+      for (let i = 0; i < total; i++) {
+        if (abortRequested) break;
+        const s = slides[i];
+        activeSlideIdx = i;
+        canvasAnim.slidePos = i + 1;
+        canvasAnim.slideTotal = total;
+        renderQACardsList();
+
+        const pct1 = Math.round(((i + 0.15) / total) * 84) + 10;
+        renderProgressBar.style.width = `${pct1}%`;
+        renderPercentLabel.textContent = `${pct1}%`;
+        renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Q${i + 1}/${total}`;
+
+        canvasAnim.stage = "question";
+        canvasAnim.activeChoiceIdx = -1;
+        syncRenderBothCanvases();
+        await encodeBlock(Math.max(1.5, s.qAudio.duration + 0.15), resampleMonoTo48k(s.qAudio, sampleRate));
+
+        if (readChoicesEnabled) {
+          canvasAnim.stage = "choices";
+          for (let ci = 0; ci < 4; ci++) {
+            if (abortRequested) break;
+            const rawChoice = (s.choices[ci] || "").trim();
+            if (!rawChoice || !s.choiceAudios[ci]) continue;
+
+            canvasAnim.activeChoiceIdx = ci;
+            syncRenderBothCanvases();
+            await encodeBlock(Math.max(1.1, s.choiceAudios[ci].duration + 0.15), resampleMonoTo48k(s.choiceAudios[ci], sampleRate));
+          }
+          canvasAnim.activeChoiceIdx = -1;
+        }
+
+        canvasAnim.stage = "countdown";
+        canvasAnim.countdownMax = waitSec;
+        for (let sec = waitSec; sec >= 1; sec--) {
+          if (abortRequested) break;
+          canvasAnim.countdownLeft = sec;
+          syncRenderBothCanvases();
+          await encodeBlock(1.0, buildCountdownTickSamples(sec, sampleRate, 1.0));
+        }
+
+        const pct2 = Math.round(((i + 0.8) / total) * 84) + 10;
+        renderProgressBar.style.width = `${pct2}%`;
+        renderPercentLabel.textContent = `${pct2}%`;
+        renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Answer ${i + 1}/${total}`;
+
+        canvasAnim.stage = "answer";
+        syncRenderBothCanvases();
+        await encodeBlock(Math.max(1.8, s.aAudio.duration + 0.65), resampleMonoTo48k(s.aAudio, sampleRate));
+      }
+
+      if (abortRequested) return null;
+
+      await videoEncoder.flush();
+      await audioEncoder.flush();
+      muxer.finalize();
+
+      const blob = new Blob([target.buffer], { type: "video/mp4" });
+      return blob.size > 0
+        ? { blob, mime: "video/mp4", label: `MP4 (${expDims.shortLabel})`, durationSec: elapsedSec }
+        : null;
+    }
+
+    function pickBestMediaRecorderMime() {
+      if (typeof MediaRecorder === "undefined") return "";
+      // Prefer native MP4 where available; otherwise use a real WebM container.
+      // Never label WebM bytes as an .mp4 file.
+      const candidates = [
+        "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+        "video/mp4",
+        "video/webm;codecs=vp8,opus",
+        "video/webm;codecs=vp9,opus",
+        "video/webm"
+      ];
+      for (const mime of candidates) {
+        try {
+          if (typeof MediaRecorder.isTypeSupported !== "function" ||
+              MediaRecorder.isTypeSupported(mime)) return mime;
+        } catch (_) {}
+      }
+      return "";
+    }
+
+    function resetRunControls() {
+      isBusy = false;
+      abortRequested = false;
+      streamAudioDest = null;
+      canvasAnim.stage = "idle";
+      canvasAnim.activeChoiceIdx = -1;
+      generateAllAudiosBtn.disabled = false;
+      makeVideoBtn.disabled = false;
+      cancelRenderBtn.disabled = true;
+      previewCurrentBtn.disabled = false;
+      previewAllBtn.disabled = false;
+      autoGenerateBtn.disabled = false;
+      stopPreviewBtn.classList.add("hidden");
+      releaseScreenWakeLock();
+      drawCanvasFrame();
+    }
+
+    async function runVideoWorkflow(mode = "export") {
+      if (isBusy) return;
+      ensureAudioContext();
+
+      const isExport = mode === "export";
+      const isAllPreview = mode === "previewAll";
+      const expDims = computeExportDimensions(currentRatioKey, exportQualitySelect.value);
+
+      isBusy = true;
+      abortRequested = false;
+      generateAllAudiosBtn.disabled = true;
+      makeVideoBtn.disabled = true;
+      previewCurrentBtn.disabled = true;
+      previewAllBtn.disabled = true;
+      autoGenerateBtn.disabled = true;
+
+      if (isExport) {
+        cancelRenderBtn.disabled = false;
+        renderProgressBar.style.width = "5%";
+        renderPercentLabel.textContent = "5%";
+        renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Preparing audio`;
+        await requestScreenWakeLock();
+      } else {
+        stopPreviewBtn.classList.remove("hidden");
+      }
+
+      try {
+        if (isExport || isAllPreview) {
+          const ok = await ensureAllSlidesHaveAudio();
+          if (!ok || abortRequested) {
+            if (isExport) {
+              renderStatusLabel.textContent = "Render Cancelled";
+              renderProgressBar.style.width = "0%";
+              renderPercentLabel.textContent = "0%";
+            }
+            resetRunControls();
+            return;
+          }
+        } else {
+          await ensureSlideAudios(activeSlideIdx, (msg) => {
+            audioStatusText.textContent = msg;
+          });
+          if (abortRequested) {
+            resetRunControls();
+            return;
+          }
+        }
+
+        const waitSec = Math.max(1, parseInt(countdownSelect.value, 10) || 3);
+        const total = slides.length;
+        const startTimeMs = performance.now();
+
+        if (isExport) {
+          renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Encoding MP4`;
+          const fastMp4 = await tryWebCodecsMp4Mux(waitSec, expDims).catch(() => null);
+
+          if (fastMp4 && fastMp4.blob && fastMp4.blob.size > 0 && !abortRequested) {
+            presentExportedVideo(fastMp4.blob, fastMp4.mime, fastMp4.label, fastMp4.durationSec);
+            renderProgressBar.style.width = "100%";
+            renderPercentLabel.textContent = "100%";
+            renderStatusLabel.textContent = `✅ Completed (${expDims.shortLabel}) • ${formatBytes(fastMp4.blob.size)}`;
+            await triggerMobileDownload();
+            resetRunControls();
+            return;
+          }
+        }
+
+        // Fallback MediaRecorder for Export OR Live Interactive Playback for Preview
+        let recorder = null;
+        const recordedChunks = [];
+
+        if (isExport) {
+          if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+            throw new Error("Browser នេះមិនគាំទ្រការបង្កើតវីដេអូទេ សូមប្រើ Google Chrome");
+          }
+          const ac = ensureAudioContext();
+          const vStream = canvas.captureStream(expDims.fps);
+          let finalStream = vStream;
+
+          try {
+            streamAudioDest = ac.createMediaStreamDestination();
+            const aTracks = streamAudioDest.stream.getAudioTracks();
+            if (aTracks.length > 0) {
+              finalStream = new MediaStream([...vStream.getVideoTracks(), ...aTracks]);
+            }
+          } catch (_) {
+            streamAudioDest = null;
+          }
+
+          const mime = pickBestMediaRecorderMime();
+          const recOpts = mime
+            ? { mimeType: mime, videoBitsPerSecond: expDims.bitrate }
+            : { videoBitsPerSecond: expDims.bitrate };
+          recorder = new MediaRecorder(finalStream, recOpts);
+          recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
+          };
+          recorder.onerror = (ev) => {
+            const detail = ev && ev.error && ev.error.message ? ev.error.message : "MediaRecorder error";
+            showError("មានបញ្ហាក្នុងការថតវីដេអូ", detail);
+          };
+          recorder.start(1000);
+        }
+
+        const runIndices = (isExport || isAllPreview) ? slides.map((_, idx) => idx) : [activeSlideIdx];
+
+        for (let step = 0; step < runIndices.length; step++) {
+          if (abortRequested) break;
+          const idx = runIndices[step];
+          canvasAnim.slidePos = idx + 1;
+          canvasAnim.slideTotal = total;
+          selectSlide(idx, true);
+
+          const s = slides[idx];
+          const langMode = isSlideEnglish(s) ? "en" : "km";
+          const qSpoken = buildQuestionSpokenText(s, idx);
+
+          if (isExport) {
+            const p1 = Math.round((step / runIndices.length) * 85) + 10;
+            renderProgressBar.style.width = `${p1}%`;
+            renderPercentLabel.textContent = `${p1}%`;
+            renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Q${idx + 1}/${total}`;
+          } else {
+            audioStatusText.textContent = `🔊 កំពុងអានសំណួរទី ${idx + 1} (សំឡេងប្រុស)...`;
+          }
+
+          canvasAnim.stage = "question";
+          canvasAnim.activeChoiceIdx = -1;
+          drawCanvasFrame();
+          await playAudioBuffer(s.qAudio, qSpoken, s.qVoiceLabel, "male", langMode, isExport);
+          if (abortRequested) break;
+
+          if (readChoicesEnabled) {
+            canvasAnim.stage = "choices";
+            for (let ci = 0; ci < 4; ci++) {
+              if (abortRequested) break;
+              const rawChoice = (s.choices[ci] || "").trim();
+              if (!rawChoice || !s.choiceAudios[ci]) continue;
+
+              canvasAnim.activeChoiceIdx = ci;
+              const spokenChoice = buildChoiceSpokenText(s, ci);
+              if (!isExport) {
+                audioStatusText.textContent = `👨 កំពុងអាន ${spokenChoice}`;
+              }
+              drawCanvasFrame();
+              await playAudioBuffer(s.choiceAudios[ci], spokenChoice, s.choiceVoiceLabels[ci], "male", langMode, isExport);
+              await waitFrameMs(150);
+            }
+            canvasAnim.activeChoiceIdx = -1;
+          }
+          if (abortRequested) break;
+
+          canvasAnim.stage = "countdown";
+          canvasAnim.countdownMax = waitSec;
+          for (let sec = waitSec; sec >= 1; sec--) {
+            if (abortRequested) break;
+            canvasAnim.countdownLeft = sec;
+            drawCanvasFrame();
+            playCountdownTickLive(sec, isExport);
+            await waitFrameMs(1000);
+          }
+          if (abortRequested) break;
+
+          if (isExport) {
+            const p2 = Math.round(((step + 0.72) / runIndices.length) * 85) + 10;
+            renderProgressBar.style.width = `${p2}%`;
+            renderPercentLabel.textContent = `${p2}%`;
+            renderStatusLabel.textContent = `Rendering (${expDims.shortLabel})... Answer ${idx + 1}/${total}`;
+          } else {
+            audioStatusText.textContent = `👩 ចម្លើយត្រឹមត្រូវ៖ ${CHOICE_LETTERS[s.correctIndex]} (សំឡេងស្រី)`;
+          }
+
+          canvasAnim.stage = "answer";
+          drawCanvasFrame();
+          await waitFrameMs(220);
+
+          await playAudioBuffer(s.aAudio, buildAnswerSpokenText(s), s.aVoiceLabel, "female", langMode, isExport);
+          if (abortRequested) break;
+          await waitFrameMs(520);
+        }
+
+        if (recorder && recorder.state !== "inactive") {
+          renderStatusLabel.textContent = "Finalizing MP4 file...";
+          renderProgressBar.style.width = "96%";
+          renderPercentLabel.textContent = "96%";
+
+          await new Promise((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              resolve();
+            };
+            recorder.addEventListener("stop", finish, { once: true });
+            recorder.addEventListener("error", finish, { once: true });
+            try {
+              if (recorder.state !== "inactive") recorder.stop();
+              else finish();
+            } catch (_) {
+              finish();
+            }
+            // Avoid leaving the UI locked if a browser fails to dispatch stop.
+            setTimeout(finish, 10000);
+          });
+
+          if (!abortRequested) {
+            const actualMime = recorder.mimeType || (recordedChunks[0] && recordedChunks[0].type) || "video/webm";
+            const blob = new Blob(recordedChunks, { type: actualMime });
+            if (!blob || blob.size === 0) {
+              throw new Error("ឯកសារវីដេអូទទេ (0 bytes) — សូមសាកល្បងម្ដងទៀត");
+            }
+
+            const elapsedSec = Math.max(1, (performance.now() - startTimeMs) / 1000);
+            presentExportedVideo(blob, actualMime, actualMime.includes("mp4") ? `MP4 (${expDims.shortLabel})` : `MP4/WEBM (${expDims.shortLabel})`, elapsedSec);
+            renderProgressBar.style.width = "100%";
+            renderPercentLabel.textContent = "100%";
+            renderStatusLabel.textContent = `✅ Completed (${actualMime.includes("mp4") ? "MP4" : "WEBM"} • ${expDims.shortLabel}) • ${formatBytes(blob.size)}`;
+            await triggerMobileDownload();
+            try { recorder.stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+          } else {
+            try { recorder.stream.getTracks().forEach((track) => track.stop()); } catch (_) {}
+            renderStatusLabel.textContent = "Render Cancelled";
+            renderProgressBar.style.width = "0%";
+            renderPercentLabel.textContent = "0%";
+          }
+        } else if (!isExport) {
+          if (abortRequested) {
+            audioStatusText.textContent = "⏹️ បានបញ្ឈប់ការចាក់មើល";
+          } else {
+            audioStatusText.textContent = "✅ ចាក់មើលចប់រួចរាល់!";
+            showToast("✅ ចាក់មើលចប់រួចរាល់!");
+          }
+        }
+      } catch (err) {
+        showError("មានបញ្ហាក្នុងការផលិតវីដេអូ", err.message || String(err));
+        if (isExport) {
+          renderStatusLabel.textContent = "❌ Render Failed";
+          renderProgressBar.style.width = "0%";
+          renderPercentLabel.textContent = "0%";
+        }
+      } finally {
+        resetRunControls();
+      }
+    }
+
+    function presentExportedVideo(blob, mimeType, formatLabel, durationSec = 0) {
+      // Keep persistent Blob URL alive so Android Chrome Download Manager never drops the file mid-write
+      exportedBlob = blob;
+      exportedMimeType = mimeType || blob.type || "video/mp4";
+      const isMp4 = /video\/mp4/i.test(exportedMimeType);
+      const extension = isMp4 ? "mp4" : "webm";
+      exportedObjectUrl = URL.createObjectURL(blob);
+      exportedFileName = `YEOM_BROS_QA_Video.${extension}`;
+
+      const sizeText = formatBytes(blob.size);
+      exportDurationBadge.textContent = `${Math.max(1, Math.round(durationSec))}s`;
+      exportFileSizeBadge.textContent = sizeText;
+      exportFormatBadge.textContent = isMp4 ? "MP4" : "WEBM";
+      downloadPhoneBtn.textContent = `⬇️ ទាញយកវីដេអូចូលទូរសព្ទ (.${extension.toUpperCase()} • ${sizeText})`;
+      savedFilenameSpan.textContent = exportedFileName;
+
+      exportedVideoPlayer.src = exportedObjectUrl;
+      androidSaveCard.classList.remove("hidden");
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("FileReader failed"));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    function fireAnchorClick(href, filename) {
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = filename;
+      link.rel = "noopener";
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      setTimeout(() => {
+        try { document.body.removeChild(link); } catch (_) {}
+      }, 600);
+    }
+
+    async function triggerMobileDownload() {
+      if (!exportedBlob || !exportedObjectUrl) {
+        showToast("⚠️ មិនទាន់មានឯកសារវីដេអូទេ!");
+        return;
+      }
+
+      fireAnchorClick(exportedObjectUrl, exportedFileName);
+
+      if (window.self !== window.top && exportedBlob.size <= 24 * 1024 * 1024) {
+        try {
+          const dataUrl = await blobToDataUrl(exportedBlob);
+          if (dataUrl) fireAnchorClick(dataUrl, exportedFileName);
+        } catch (_) {}
+      }
+
+      showToast(`⬇️ កំពុងទាញយក ${exportedFileName} — សូមមើលក្នុង Files ➔ Downloads`);
+    }
+
+    async function triggerAndroidShare() {
+      if (!exportedBlob) {
+        showToast("⚠️ មិនទាន់មានវីដេអូសម្រាប់ Share ទេ!");
+        return;
+      }
+
+      try {
+        const file = new File([exportedBlob], exportedFileName, { type: exportedMimeType });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Q&A Video — YEOM BROS",
+            text: "វីដេអូសំណួរចម្លើយ (.MP4) ពីកម្មវិធី Q&A Video Maker — YEOM BROS"
+          });
+          showToast("✅ បានផ្ញើ/រក្សាទុកវីដេអូរួចរាល់!");
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+
+      await triggerMobileDownload();
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+
+    openSettingsBtn.addEventListener("click", () => settingsModal.classList.remove("hidden"));
+    headerActiveKeyBadge.addEventListener("click", () => {
+      settingsModal.classList.remove("hidden");
+      setTimeout(() => newApiKeyInput.focus(), 80);
+    });
+    closeSettingsBtn.addEventListener("click", () => settingsModal.classList.add("hidden"));
+    settingsModal.addEventListener("click", (e) => {
+      if (e.target === settingsModal) settingsModal.classList.add("hidden");
+    });
+
+    addApiKeyBtn.addEventListener("click", () => addApiKeysFromInput(newApiKeyInput.value));
+
+    apiKeyListContainer.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.getAttribute("data-action");
+      const idx = parseInt(btn.getAttribute("data-idx"), 10);
+      if (Number.isNaN(idx)) return;
+
+      if (action === "activate") setActiveKey(idx);
+      else if (action === "test") testSingleApiKey(idx);
+      else if (action === "delete") deleteApiKey(idx);
+    });
+
+    qaModelSelect.addEventListener("change", () => {
+      saveSettings();
+      showToast(`✨ បានជ្រើសរើស Auto Q&A Model: ${qaModelSelect.value}`);
+    });
+
+    ttsModelSelect.addEventListener("change", () => {
+      clearAllSlideAudioBuffers();
+      saveSettings();
+      showToast(`🎙️ បានជ្រើសរើស TTS Model: ${ttsModelSelect.value}`);
+    });
+
+    [voiceEngineSelect, maleVoiceSelect, femaleVoiceSelect].forEach((sel) => {
+      sel.addEventListener("change", () => {
+        clearAllSlideAudioBuffers();
+        saveSettings();
+      });
+    });
+
+    saveSettingsBtn.addEventListener("click", () => {
+      if (newApiKeyInput.value.trim()) {
+        addApiKeysFromInput(newApiKeyInput.value);
+      }
+      saveSettings();
+      settingsModal.classList.add("hidden");
+      drawCanvasFrame();
+      showToast("💾 បានរក្សាទុកការកំណត់រួចរាល់!");
+    });
+
+    toggleErrorDetailsBtn.addEventListener("click", () => errorDetailsPre.classList.toggle("hidden"));
+    closeErrorBannerBtn.addEventListener("click", hideError);
+
+    topicPresetSelect.addEventListener("change", () => {
+      customTopicInput.value = topicPresetSelect.value;
+      updateTopicLangHint();
+    });
+
+    customTopicInput.addEventListener("input", updateTopicLangHint);
+
+    document.querySelectorAll(".count-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        updateSelectedCount(btn.getAttribute("data-count"));
+      });
+    });
+
+    autoGenerateBtn.addEventListener("click", async () => {
+      if (isBusy) return;
+      const topic = (customTopicInput.value || "").trim() || "ចំណេះដឹងទូទៅ";
+      isBusy = true;
+      autoGenerateBtn.disabled = true;
+      generateAllAudiosBtn.disabled = true;
+      makeVideoBtn.disabled = true;
+      previewCurrentBtn.disabled = true;
+      previewAllBtn.disabled = true;
+
+      try {
+        const { items, source } = await generateAutoQAItems(topic, selectedGenCount);
+        const now = Date.now();
+        slides = items.map((it, idx) => createSlideObject(it, now + idx));
+        selectSlide(0, true);
+        audioStatusText.textContent = `✨ បានបង្កើត ${slides.length} សំណួរថ្មី (${topic} • ${source})!`;
+        showToast(`✨ បានបង្កើត ${slides.length} សំណួរថ្មី (${source})!`);
+      } catch (err) {
+        showError("មានបញ្ហាក្នុងការបង្កើតសំណួរអូតូ", err.message || String(err));
+      } finally {
+        resetRunControls();
+      }
+    });
+
+    clearHistoryBtn.addEventListener("click", () => {
+      questionHistory = [];
+      try { localStorage.removeItem(STORAGE.history); } catch (_) {}
+      historyBadge.textContent = "ប្រវត្តិ៖ 0";
+      showToast("🔄 បានសម្អាតប្រវត្តិសំណួរចាស់រួចរាល់!");
+    });
+
+    addSlideBtn.addEventListener("click", () => {
+      if (isBusy) return;
+      slides.push(createSlideObject({
+        question: "",
+        choices: ["", "", "", ""],
+        correctIndex: 0
+      }, Date.now()));
+      selectSlide(slides.length - 1, true);
+      showToast(`➕ បានបន្ថែមសំណួរថ្មីទី ${slides.length}`);
+    });
+
+    // Delegated Input & Action Handlers for Editable Q&A Cards List
+    qaCardsListContainer.addEventListener("input", (e) => {
+      const target = e.target;
+      const field = target.getAttribute("data-card-field");
+      const idx = parseInt(target.getAttribute("data-idx"), 10);
+      if (!field || Number.isNaN(idx) || !slides[idx]) return;
+
+      const s = slides[idx];
+      if (field === "question") {
+        s.question = target.value;
+        s.qAudio = null;
+        s.qVoiceLabel = "";
+      } else if (field === "choice") {
+        const ci = parseInt(target.getAttribute("data-choice"), 10);
+        if (!Number.isNaN(ci) && ci >= 0 && ci < 4) {
+          s.choices[ci] = target.value;
+          s.choiceAudios[ci] = null;
+          s.choiceVoiceLabels[ci] = "";
+          if (ci === s.correctIndex) {
+            s.aAudio = null;
+            s.aVoiceLabel = "";
+          }
+        }
+      }
+
+      if (activeSlideIdx !== idx) {
+        activeSlideIdx = idx;
+      }
+      updateAllAudiosSummary();
+      drawCanvasFrame();
+    });
+
+    qaCardsListContainer.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-card-action]");
+      if (!btn || isBusy) return;
+      const action = btn.getAttribute("data-card-action");
+      const idx = parseInt(btn.getAttribute("data-idx"), 10);
+      if (Number.isNaN(idx) || !slides[idx]) return;
+
+      if (action === "select") {
+        selectSlide(idx, true);
+      } else if (action === "setCorrect") {
+        const ci = parseInt(btn.getAttribute("data-choice"), 10);
+        if (!Number.isNaN(ci) && ci >= 0 && ci < 4) {
+          slides[idx].correctIndex = ci;
+          slides[idx].aAudio = null;
+          slides[idx].aVoiceLabel = "";
+          selectSlide(idx, true);
+        }
+      } else if (action === "moveUp" && idx > 0) {
+        const temp = slides[idx - 1];
+        slides[idx - 1] = slides[idx];
+        slides[idx] = temp;
+        selectSlide(idx - 1, true);
+      } else if (action === "moveDown" && idx < slides.length - 1) {
+        const temp = slides[idx + 1];
+        slides[idx + 1] = slides[idx];
+        slides[idx] = temp;
+        selectSlide(idx + 1, true);
+      } else if (action === "pasteQ") {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const clip = await navigator.clipboard.readText();
+            if (clip && clip.trim()) {
+              slides[idx].question = clip.trim();
+              slides[idx].qAudio = null;
+              slides[idx].qVoiceLabel = "";
+              selectSlide(idx, true);
+              showToast(`📋 បានបិទភ្ជាប់សំណួរទី ${idx + 1}`);
+              return;
+            }
+          }
+        } catch (_) {}
+        showToast("ℹ️ សូមចុចលើប្រអប់សំណួរ រួចចុច Paste ដោយផ្ទាល់");
+      } else if (action === "clearSlide") {
+        slides[idx] = createSlideObject({ question: "", choices: ["", "", "", ""], correctIndex: 0 }, slides[idx].id);
+        selectSlide(idx, true);
+        showToast(`🧹 បានសម្អាតសំណួរទី ${idx + 1}`);
+      } else if (action === "deleteSlide") {
+        if (slides.length <= 1) {
+          showToast("⚠️ ត្រូវមានសំណួរយ៉ាងតិច ១!");
+          return;
+        }
+        slides.splice(idx, 1);
+        selectSlide(Math.max(0, Math.min(activeSlideIdx, slides.length - 1)), true);
+        showToast("🗑️ បានលុបសំណួររួចរាល់");
+      }
+    });
+
+    document.querySelectorAll("#ratioButtonsGroup .ratio-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (isBusy) return;
+        const ratio = btn.getAttribute("data-ratio");
+        if (ratio && PLATFORM_RATIOS[ratio]) {
+          applyPlatformRatio(ratio, true);
+        }
+      });
+    });
+
+    toggleReadChoicesBtn.addEventListener("click", () => {
+      readChoicesEnabled = !readChoicesEnabled;
+      updateReadChoicesToggleUI();
+      renderQACardsList();
+      saveSettings();
+      showToast(
+        readChoicesEnabled
+          ? "🔊 បើកមុខងារ៖ អានជម្រើស A-D ជាសំឡេង (ON)"
+          : "🔇 បិទមុខងារ៖ មិនអានជម្រើស A-D ទេ (OFF)"
+      );
+    });
+
+    toggleCountdownSoundBtn.addEventListener("click", () => {
+      countdownSoundEnabled = !countdownSoundEnabled;
+      updateCountdownSoundToggleUI();
+      saveSettings();
+      if (countdownSoundEnabled) {
+        playCountdownTickLive(1, false);
+        showToast("⏱️ បើកសំឡេងរាប់ថយក្រោយម៉ោងគិត (ON)");
+      } else {
+        showToast("🔇 បិទសំឡេងរាប់ថយក្រោយម៉ោងគិត (OFF)");
+      }
+    });
+
+    countdownSelect.addEventListener("change", saveSettings);
+    exportQualitySelect.addEventListener("change", () => {
+      updateRenderReadyLabel();
+      saveSettings();
+    });
+
+    generateAllAudiosBtn.addEventListener("click", handleGenerateAllAudiosClick);
+    previewCurrentBtn.addEventListener("click", () => runVideoWorkflow("previewCurrent"));
+    previewAllBtn.addEventListener("click", () => runVideoWorkflow("previewAll"));
+    makeVideoBtn.addEventListener("click", () => runVideoWorkflow("export"));
+
+    function handleAbortExecution() {
+      abortRequested = true;
+      if (currentAudioSource) {
+        try { currentAudioSource.stop(); } catch (_) {}
+      }
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+    }
+
+    stopPreviewBtn.addEventListener("click", handleAbortExecution);
+    cancelRenderBtn.addEventListener("click", handleAbortExecution);
+
+    downloadPhoneBtn.addEventListener("click", triggerMobileDownload);
+    sharePhoneBtn.addEventListener("click", triggerAndroidShare);
+    openTabBtn.addEventListener("click", () => {
+      if (!exportedObjectUrl) return;
+      const win = window.open(exportedObjectUrl, "_blank", "noopener,noreferrer");
+      if (!win) {
+        showToast("⚠️ Popup ត្រូវបានបិទ — សូមចុចប៊ូតុងពណ៌បៃតង '⬇️ ទាញយកវីដេអូចូលទូរសព្ទ'");
+      }
+    });
+
+    [mainTitleInput, watermarkInput, themePresetSelect].forEach((el) => {
+      el.addEventListener("input", drawCanvasFrame);
+      el.addEventListener("change", drawCanvasFrame);
+    });
+
+    // =========================================================================
+    // INITIALIZE APPLICATION
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      loadSettings();
+      updateSelectedCount(3);
+      selectSlide(0, true);
+    });
+  </script>
+
+</body></html>
